@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 /// Host mapping entry for DNS spoofing / remote host mapping.
 /// Maps requests from source host to a different target host/IP,
 /// allowing testing against staging/dev servers without modifying hosts file.
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct HostMapping {
     pub id: String,
     /// Source host pattern, supports wildcards (e.g., "*.api.example.com")

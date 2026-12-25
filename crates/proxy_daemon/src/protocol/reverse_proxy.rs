@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 /// 리버스 프록시 규칙.
 /// 기존 프록시 포트에서 relative URI 요청을 받아 Host 헤더 기반으로
 /// 백엔드 서버로 전달하는 규칙을 정의합니다.
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ReverseProxyRule {
     pub id: String,
     /// Host 헤더 매칭 패턴 (예: "api.myapp.local", "*.local")

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 /// 인터셉트 규칙 정의
 /// `pattern`은 와일드카드 URL 패턴 (예: `*.example.com/api/*`)
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct InterceptRule {
     pub id: String,
     pub name: String,
@@ -29,7 +29,7 @@ pub enum RewriteTarget {
 }
 
 /// 인터셉트 동작
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(tag = "type")]
 pub enum InterceptAction {
     /// 요청을 차단하고 지정된 응답을 반환
@@ -109,7 +109,7 @@ pub enum InterceptAction {
 }
 
 /// 서버 리플레이 엔트리: 캡처된 응답을 저장하여 동일 요청 시 재사용
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ServerReplayEntry {
     pub id: String,
     pub method: String,
