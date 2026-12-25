@@ -12,6 +12,9 @@ use proxy_v2_models::{
 use tokio::sync::Mutex as TokioMutex;
 
 use crate::helpers::with_daemon_conn;
+use crate::id::{
+    observe_breakpoint_id, observe_mapping_id, observe_reverse_proxy_id, observe_rule_id,
+};
 
 pub const MAX_TRANSACTIONS: usize = 1000;
 pub const MAX_WS_MESSAGES: usize = 5000;
@@ -122,21 +125,29 @@ impl OpsStore {
         self.sse_connections.lock().push(event);
     }
 
+    /// 데몬 메시지를 저장소에 반영한다.
+    ///
+    /// 목록 동기화 메시지는 기존 ID도 함께 관찰한다. ID 카운터는 프로세스마다 0부터 시작하므로,
+    /// 관찰하지 않으면 CLI처럼 매번 새로 뜨는 프로세스가 이미 쓰인 ID를 다시 발급한다.
     pub fn handle_daemon_message(&self, msg: DaemonMessage) {
         match msg {
             DaemonMessage::Event { data } => self.push_transaction(data),
             DaemonMessage::WsMessage { data } => self.push_ws_message(data),
             DaemonMessage::WsConnection { data } => self.push_ws_connection(data),
             DaemonMessage::InterceptRulesUpdated { rules } => {
+                rules.iter().for_each(|r| observe_rule_id(&r.id));
                 *self.rules.lock() = rules;
             }
             DaemonMessage::BreakpointRulesUpdated { rules } => {
+                rules.iter().for_each(|r| observe_breakpoint_id(&r.id));
                 *self.breakpoint_rules.lock() = rules;
             }
             DaemonMessage::HostMappingsUpdated { mappings } => {
+                mappings.iter().for_each(|m| observe_mapping_id(&m.id));
                 *self.host_mappings.lock() = mappings;
             }
             DaemonMessage::ReverseProxyRulesUpdated { rules } => {
+                rules.iter().for_each(|r| observe_reverse_proxy_id(&r.id));
                 *self.reverse_proxy_rules.lock() = rules;
             }
             DaemonMessage::SseEvent { data } => self.push_sse_event(data),
@@ -393,6 +404,11 @@ mod tests {
         }
     }
 
+    /// "{prefix}{n}" 형태의 ID에서 n을 꺼낸다.
+    fn id_number(id: &str, prefix: &str) -> u32 {
+        id.strip_prefix(prefix).unwrap().parse().unwrap()
+    }
+
     #[test]
     fn daemon_sync_stores_reverse_proxy_rules() {
         // 동기화하지 않으면 다음 add가 데몬의 기존 규칙을 덮어써 유실시킨다.
@@ -404,6 +420,54 @@ mod tests {
         let rules = store.reverse_proxy_rules.lock();
         assert_eq!(rules.len(), 1);
         assert_eq!(rules[0].id, "app-uuid");
+    }
+
+    // ID 카운터는 테스트끼리 공유하는 전역 값이라, 정확한 값 대신 "기존 ID보다 큰지"를 확인한다.
+    #[test]
+    fn daemon_sync_prevents_id_reuse() {
+        use crate::id::{next_breakpoint_id, next_mapping_id, next_reverse_proxy_id, next_rule_id};
+
+        let store = OpsStore::new();
+        store.handle_daemon_message(DaemonMessage::InterceptRulesUpdated {
+            rules: vec![InterceptRule {
+                id: "rule_1000".to_string(),
+                name: "existing".to_string(),
+                enabled: true,
+                pattern: "*".to_string(),
+                method: None,
+                action: proxy_daemon::InterceptAction::Block {
+                    status_code: 403,
+                    body: String::new(),
+                },
+            }],
+        });
+        store.handle_daemon_message(DaemonMessage::BreakpointRulesUpdated {
+            rules: vec![BreakpointRule {
+                id: "bp_1000".to_string(),
+                pattern: "*".to_string(),
+                break_on_request: true,
+                break_on_response: false,
+                enabled: true,
+            }],
+        });
+        store.handle_daemon_message(DaemonMessage::HostMappingsUpdated {
+            mappings: vec![HostMapping {
+                id: "hm_1000".to_string(),
+                source_host: "a.test".to_string(),
+                source_port: None,
+                target_host: "127.0.0.1".to_string(),
+                target_port: None,
+                enabled: true,
+            }],
+        });
+        store.handle_daemon_message(DaemonMessage::ReverseProxyRulesUpdated {
+            rules: vec![make_reverse_proxy_rule("rp_1000")],
+        });
+
+        assert!(id_number(&next_rule_id(), "rule_") > 1000);
+        assert!(id_number(&next_breakpoint_id(), "bp_") > 1000);
+        assert!(id_number(&next_mapping_id(), "hm_") > 1000);
+        assert!(id_number(&next_reverse_proxy_id(), "rp_") > 1000);
     }
 
     #[test]

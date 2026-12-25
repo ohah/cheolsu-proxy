@@ -6,8 +6,8 @@ static MAPPING_COUNTER: AtomicU32 = AtomicU32::new(0);
 static REVERSE_PROXY_COUNTER: AtomicU32 = AtomicU32::new(0);
 static SERVER_REPLAY_COUNTER: AtomicU32 = AtomicU32::new(0);
 
-/// 외부에서 로드된 ID("{prefix}{n}")를 관찰하여 카운터를 n+1 이상으로 끌어올린다.
-/// (세션/HAR 로드 시 기존 ID와 새 ID가 충돌하는 것을 방지)
+/// 외부에서 받은 ID("{prefix}{n}")를 관찰하여 카운터를 n+1 이상으로 끌어올린다.
+/// (세션 로드나 데몬 동기화로 받은 기존 ID와 새 ID가 충돌하는 것을 방지)
 fn observe_counter(counter: &AtomicU32, id: &str, prefix: &str) {
     let Some(n) = id.strip_prefix(prefix).and_then(|s| s.parse::<u32>().ok()) else {
         return;
@@ -24,9 +24,21 @@ fn observe_counter(counter: &AtomicU32, id: &str, prefix: &str) {
     }
 }
 
-/// 로드된 규칙 ID를 관찰하여 rule 카운터 충돌을 방지한다.
+/// 기존 규칙 ID를 관찰하여 rule 카운터 충돌을 방지한다.
 pub fn observe_rule_id(id: &str) {
     observe_counter(&RULE_COUNTER, id, "rule_");
+}
+
+pub fn observe_breakpoint_id(id: &str) {
+    observe_counter(&BREAKPOINT_COUNTER, id, "bp_");
+}
+
+pub fn observe_mapping_id(id: &str) {
+    observe_counter(&MAPPING_COUNTER, id, "hm_");
+}
+
+pub fn observe_reverse_proxy_id(id: &str) {
+    observe_counter(&REVERSE_PROXY_COUNTER, id, "rp_");
 }
 
 pub fn next_rule_id() -> String {
