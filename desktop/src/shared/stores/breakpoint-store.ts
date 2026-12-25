@@ -86,12 +86,9 @@ export const useBreakpointStore = create<BreakpointStoreState>()(
     {
       name: "cheolsu-breakpoint-rules",
       storage: createJSONStorage(() => createTauriStorage()),
+      // 저장된 규칙은 프록시를 시작할 때 Rust(start_proxy_v2)가 데몬의 규칙과 합쳐서 올린다.
+      // 여기서 따로 보내면 앱이 꺼진 동안 외부(MCP/CLI/TUI)에서 추가한 규칙을 덮어쓴다.
       partialize: (state) => ({ rules: state.rules }),
-      onRehydrateStorage: () => (state) => {
-        if (state?.rules.length) {
-          state.syncToProxy();
-        }
-      },
     },
   ),
 );
