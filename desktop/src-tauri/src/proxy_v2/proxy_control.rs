@@ -1,4 +1,4 @@
-use super::list_sync::{sync_lists, InitialListCollector};
+use super::list_sync::list_sync;
 use super::state::{ProxyStartResult, ProxyV2State};
 use proxy_daemon::{
     clean_old_cache, ClientCommand, CommandSender, DaemonMessage, ProxyAuthConfig,
@@ -217,7 +217,7 @@ pub(crate) async fn start_proxy_v2<R: Runtime>(
         })
         .expect("event-emitter 스레드 생성 실패");
 
-    let (list_collector, mut initial_syncs) = InitialListCollector::new(&app);
+    let (list_collector, list_sync) = list_sync(&app);
 
     let conn = match proxy_daemon::ensure_daemon(port, &host, move |msg| {
         let Some(msg) = list_collector.filter(msg) else {
@@ -248,15 +248,7 @@ pub(crate) async fn start_proxy_v2<R: Runtime>(
         sync_stored_settings_to_daemon(&app, &sender).await;
 
         // 접속할 때마다(데몬이 재시작되어 다시 붙은 경우 포함) 저장된 목록과 합친다.
-        // 연결을 끊으면 송신자가 사라져 태스크도 끝난다.
-        tauri::async_runtime::spawn(async move {
-            while let Some(sync) = initial_syncs.recv().await {
-                if sync.is_reconnect {
-                    sync_stored_settings_to_daemon(&app, &sender).await;
-                }
-                sync_lists(&app, sync, &sender).await;
-            }
-        });
+        tauri::async_runtime::spawn(list_sync.run(app, sender));
     }
 
     let log_path = proxy_daemon::daemon::app_support_dir()
@@ -287,7 +279,10 @@ pub(super) fn read_store_state<R: Runtime>(
     zustand_wrapper.get("state").cloned()
 }
 
-async fn sync_stored_settings_to_daemon<R: Runtime>(app: &AppHandle<R>, sender: &CommandSender) {
+pub(super) async fn sync_stored_settings_to_daemon<R: Runtime>(
+    app: &AppHandle<R>,
+    sender: &CommandSender,
+) {
     if let Some(settings) = read_store_state(app, "cheolsu-app-settings") {
         let no_caching = settings
             .get("quickSettingsNoCaching")
