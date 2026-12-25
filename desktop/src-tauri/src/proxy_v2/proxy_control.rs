@@ -9,6 +9,54 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
+/// 데몬의 초기 동기화를 기다리는 최대 시간
+const INITIAL_SYNC_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// 데몬 접속 직후의 초기 동기화에서 서버 리플레이 엔트리를 모아 한 번만 넘겨준다.
+///
+/// 데몬은 목록이 비어 있으면 보내지 않고, ScriptStatus를 초기 동기화의 마지막 메시지로 보낸다.
+struct InitialReplayCollector {
+    /// 초기 동기화가 끝나면 비운다.
+    pending: std::sync::Mutex<Option<PendingReplay>>,
+}
+
+struct PendingReplay {
+    tx: tokio::sync::oneshot::Sender<Vec<ServerReplayEntry>>,
+    entries: Vec<ServerReplayEntry>,
+}
+
+impl InitialReplayCollector {
+    fn new() -> (Self, tokio::sync::oneshot::Receiver<Vec<ServerReplayEntry>>) {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let collector = Self {
+            pending: std::sync::Mutex::new(Some(PendingReplay {
+                tx,
+                entries: Vec::new(),
+            })),
+        };
+        (collector, rx)
+    }
+
+    fn observe(&self, msg: &DaemonMessage) {
+        let Ok(mut pending) = self.pending.lock() else {
+            return;
+        };
+        match msg {
+            DaemonMessage::ServerReplayUpdated { entries } => {
+                if let Some(pending) = pending.as_mut() {
+                    pending.entries = entries.clone();
+                }
+            }
+            DaemonMessage::ScriptStatus { .. } => {
+                if let Some(PendingReplay { tx, entries }) = pending.take() {
+                    let _ = tx.send(entries);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 #[tauri::command]
 pub(crate) async fn start_proxy_v2<R: Runtime>(
     app: AppHandle<R>,
@@ -217,7 +265,10 @@ pub(crate) async fn start_proxy_v2<R: Runtime>(
         })
         .expect("event-emitter 스레드 생성 실패");
 
+    let (replay_collector, initial_replay) = InitialReplayCollector::new();
+
     let conn = match proxy_daemon::ensure_daemon(port, &host, move |msg| {
+        replay_collector.observe(&msg);
         if let Err(e) = event_tx.try_send(msg) {
             tracing::warn!("이벤트 채널 전송 실패 (백프레셔): {}", e);
         }
@@ -240,7 +291,11 @@ pub(crate) async fn start_proxy_v2<R: Runtime>(
 
     if let Some(ref conn) = *proxy_guard {
         let sender = conn.command_sender();
-        sync_stored_settings_to_daemon(&app, &sender).await;
+        let daemon_replay = tokio::time::timeout(INITIAL_SYNC_TIMEOUT, initial_replay)
+            .await
+            .ok()
+            .and_then(Result::ok);
+        sync_stored_settings_to_daemon(&app, &sender, daemon_replay).await;
     }
 
     let log_path = proxy_daemon::daemon::app_support_dir()
@@ -268,7 +323,41 @@ fn read_store_state<R: Runtime>(app: &AppHandle<R>, store_name: &str) -> Option<
     zustand_wrapper.get("state").cloned()
 }
 
-async fn sync_stored_settings_to_daemon<R: Runtime>(app: &AppHandle<R>, sender: &CommandSender) {
+/// 앱에 저장된 서버 리플레이 상태에서 데몬에 올릴 엔트리를 꺼낸다. 꺼져 있으면 비어 있다.
+fn enabled_replay_entries(stored: &serde_json::Value) -> Vec<ServerReplayEntry> {
+    if !stored
+        .get("enabled")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+    {
+        return Vec::new();
+    }
+    stored
+        .get("entries")
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+        .unwrap_or_default()
+}
+
+/// 저장된 엔트리에, 앱이 꺼진 동안 외부(MCP/CLI)에서 추가되어 데몬에만 있는 엔트리를 더한다.
+fn merge_replay_entries(
+    stored: Vec<ServerReplayEntry>,
+    daemon: Vec<ServerReplayEntry>,
+) -> Vec<ServerReplayEntry> {
+    let mut merged = stored;
+    for entry in daemon {
+        if !merged.iter().any(|e| e.id == entry.id) {
+            merged.push(entry);
+        }
+    }
+    merged
+}
+
+/// `daemon_replay`는 데몬이 이미 갖고 있던 서버 리플레이 엔트리다. 확인하지 못했으면 `None`.
+async fn sync_stored_settings_to_daemon<R: Runtime>(
+    app: &AppHandle<R>,
+    sender: &CommandSender,
+    daemon_replay: Option<Vec<ServerReplayEntry>>,
+) {
     if let Some(settings) = read_store_state(app, "cheolsu-app-settings") {
         let no_caching = settings
             .get("quickSettingsNoCaching")
@@ -467,22 +556,19 @@ async fn sync_stored_settings_to_daemon<R: Runtime>(app: &AppHandle<R>, sender: 
     }
 
     if let Some(sr) = read_store_state(app, "cheolsu-server-replay") {
-        let is_enabled = sr
-            .get("isEnabled")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false);
-        if is_enabled {
-            let entries: Vec<ServerReplayEntry> = sr
-                .get("entries")
-                .and_then(|v| serde_json::from_value(v.clone()).ok())
-                .unwrap_or_default();
-            if !entries.is_empty() {
+        let stored = enabled_replay_entries(&sr);
+        if !stored.is_empty() {
+            if let Some(daemon_replay) = daemon_replay {
+                let entries = merge_replay_entries(stored, daemon_replay);
                 if let Err(e) = sender
                     .send_command(&ClientCommand::UpdateServerReplay { entries })
                     .await
                 {
                     tracing::warn!("설정 동기화 실패 (ServerReplay): {}", e);
                 }
+            } else {
+                // 목록 전체를 보내 갱신하므로, 데몬의 현재 목록을 모르는 채로 보내면 덮어쓴다.
+                tracing::warn!("설정 동기화 생략 (ServerReplay): 데몬의 현재 목록을 받지 못함");
             }
         }
     }
@@ -535,4 +621,87 @@ pub(crate) async fn clean_old_proxy_cache(days: u64) -> Result<String, String> {
     })
     .await
     .map_err(|e| format!("캐시 정리 태스크 실패: {}", e))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(id: &str) -> ServerReplayEntry {
+        ServerReplayEntry {
+            id: id.to_string(),
+            method: "GET".to_string(),
+            url: format!("https://api.test/{id}"),
+            status: 200,
+            headers: Default::default(),
+            body: None,
+        }
+    }
+
+    fn ids(entries: &[ServerReplayEntry]) -> Vec<&str> {
+        entries.iter().map(|e| e.id.as_str()).collect()
+    }
+
+    fn script_status() -> DaemonMessage {
+        DaemonMessage::ScriptStatus {
+            active: false,
+            path: None,
+            message: String::new(),
+        }
+    }
+
+    /// 프런트엔드 server-replay-store가 저장하는 형태 그대로 읽어야 한다.
+    #[test]
+    fn reads_entries_when_stored_replay_is_enabled() {
+        let stored = serde_json::json!({
+            "entries": [{
+                "id": "saved", "method": "GET", "url": "https://api.test/saved",
+                "status": 200, "headers": {}
+            }],
+            "enabled": true
+        });
+        assert_eq!(ids(&enabled_replay_entries(&stored)), ["saved"]);
+    }
+
+    #[test]
+    fn ignores_entries_when_stored_replay_is_disabled() {
+        let stored = serde_json::json!({
+            "entries": [{
+                "id": "saved", "method": "GET", "url": "https://api.test/saved",
+                "status": 200, "headers": {}
+            }],
+            "enabled": false
+        });
+        assert!(enabled_replay_entries(&stored).is_empty());
+    }
+
+    #[test]
+    fn merge_keeps_entries_that_exist_only_in_daemon() {
+        let merged = merge_replay_entries(
+            vec![entry("saved"), entry("both")],
+            vec![entry("both"), entry("sr_0")],
+        );
+        assert_eq!(ids(&merged), ["saved", "both", "sr_0"]);
+    }
+
+    #[test]
+    fn collector_returns_entries_received_before_sync_ends() {
+        let (collector, mut rx) = InitialReplayCollector::new();
+        collector.observe(&DaemonMessage::ServerReplayUpdated {
+            entries: vec![entry("sr_0")],
+        });
+        assert!(rx.try_recv().is_err());
+
+        collector.observe(&script_status());
+        // 초기 동기화가 끝난 뒤의 변경은 결과에 영향을 주지 않는다.
+        collector.observe(&DaemonMessage::ServerReplayUpdated { entries: vec![] });
+        assert_eq!(ids(&rx.try_recv().unwrap()), ["sr_0"]);
+    }
+
+    #[test]
+    fn collector_returns_empty_when_daemon_has_no_entries() {
+        let (collector, mut rx) = InitialReplayCollector::new();
+        collector.observe(&script_status());
+        assert!(rx.try_recv().unwrap().is_empty());
+    }
 }
