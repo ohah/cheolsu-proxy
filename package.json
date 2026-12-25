@@ -38,7 +38,7 @@
   "devDependencies": {
     "oxfmt": "latest",
     "oxlint": "latest",
-    "shadcn": "^3.8.5"
+    "shadcn": "^4.24.1"
   },
   "packageManager": "bun@latest"
 }

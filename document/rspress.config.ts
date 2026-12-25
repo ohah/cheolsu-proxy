@@ -3,7 +3,8 @@ import { defineConfig } from "@rspress/core";
 export default defineConfig({
   root: ".",
   route: {
-    exclude: ["rspress.config.ts"],
+    // 빌드 결과에도 .md가 생성되므로, 빼지 않으면 다음 빌드가 그 파일을 문서로 읽고 실패한다.
+    exclude: ["rspress.config.ts", "doc_build/**"],
   },
   base: process.env.NODE_ENV === "production" ? "/cheolsu-proxy/" : "/",
   title: "Cheolsu Proxy",

@@ -1,18 +1,12 @@
 import { useMemo, useCallback, useState } from "react";
-import {
-  useReactTable,
-  getCoreRowModel,
-  getSortedRowModel,
-  type SortingState,
-  type VisibilityState,
-} from "@tanstack/react-table";
+import { useTable, type ColumnVisibilityState, type SortingState } from "@tanstack/react-table";
 
 import type { HttpTransaction } from "@/entities/proxy";
 
 import { TableHeader } from "./table-header";
 import { TableBody } from "./table-body";
 import { useTableData, computeTimelineRange } from "../hooks";
-import { type ColumnKey, columns } from "../model";
+import { type ColumnKey, columns, networkTableFeatures } from "../model";
 import { useAppSettingsStore } from "@/shared/stores/app-settings-store";
 import { Pin } from "lucide-react";
 
@@ -48,9 +42,9 @@ export const NetworkTable = ({
 
   const visibleColumns = useMemo(() => new Set(storedColumns as ColumnKey[]), [storedColumns]);
 
-  // TanStack VisibilityState를 visibleColumns Set에서 파생
-  const columnVisibility = useMemo<VisibilityState>(() => {
-    const vis: VisibilityState = {};
+  // TanStack ColumnVisibilityState를 visibleColumns Set에서 파생
+  const columnVisibility = useMemo<ColumnVisibilityState>(() => {
+    const vis: ColumnVisibilityState = {};
     for (const col of columns) {
       vis[col.id!] = visibleColumns.has(col.id as ColumnKey);
     }
@@ -103,7 +97,8 @@ export const NetworkTable = ({
   });
 
   // TanStack Table 인스턴스 (unpinned 데이터에 대해 정렬 적용)
-  const table = useReactTable({
+  const table = useTable({
+    features: networkTableFeatures,
     data: unpinnedTableData,
     columns,
     state: {
@@ -111,8 +106,6 @@ export const NetworkTable = ({
       columnVisibility,
     },
     onSortingChange: setSorting,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
   });
 
   // 정렬된 행 데이터 추출

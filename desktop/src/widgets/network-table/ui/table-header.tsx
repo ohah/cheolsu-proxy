@@ -2,7 +2,7 @@ import { Check, ArrowUp, ArrowDown } from "lucide-react";
 import { flexRender, type Table } from "@tanstack/react-table";
 
 import { TABLE_COLUMNS, HEADER_CLASSES, buildGridTemplate, type ColumnKey } from "../model";
-import type { TableRowData } from "../model";
+import type { NetworkTableFeatures, TableRowData } from "../model";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/shared/ui";
 
 interface TableHeaderProps {
@@ -11,7 +11,7 @@ interface TableHeaderProps {
   onToggleAll: () => void;
   visibleColumns: Set<ColumnKey>;
   onToggleColumn: (key: ColumnKey) => void;
-  table: Table<TableRowData>;
+  table: Table<NetworkTableFeatures, TableRowData>;
 }
 
 export const TableHeader = ({

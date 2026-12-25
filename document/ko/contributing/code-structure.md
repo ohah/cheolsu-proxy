@@ -32,12 +32,7 @@ cheolsu-proxy/
 
 ```toml
 [workspace]
-members = [
-    "proxyapi",
-    "proxyapi_v2",
-    "proxyapi_models",
-    "desktop/src-tauri",
-]
+members = ["proxyapi", "proxyapi_v2", "proxyapi_models", "desktop/src-tauri"]
 
 [workspace.dependencies]
 # 공통 의존성 정의

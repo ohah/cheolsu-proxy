@@ -31,12 +31,7 @@ cheolsu-proxy/
 
 ```toml
 [workspace]
-members = [
-    "proxyapi",
-    "proxyapi_v2",
-    "proxyapi_models",
-    "desktop/src-tauri"
-]
+members = ["proxyapi", "proxyapi_v2", "proxyapi_models", "desktop/src-tauri"]
 
 [workspace.dependencies]
 # Common dependency definitions
