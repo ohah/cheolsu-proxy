@@ -77,12 +77,8 @@ mod tests {
     fn unique_serial_numbers() {
         let ca = build_ca(0);
 
-        let authority1 = Authority::from_static(
-            "https://media.adpnut.com/cgi-bin/PelicanC.dll?impr?pageid=02AZ&lang=utf-8&out=iframe",
-        );
-        let authority2 = Authority::from_static(
-            "https//ad.aceplanet.co.kr/cgi-bin/PelicanC.dll?impr?pageid=06P0&campaignid=01sL&gothrough=nextgrade&out=iframe",
-        );
+        let authority1 = Authority::from_static("media.adpnut.com");
+        let authority2 = Authority::from_static("ad.aceplanet.co.kr");
 
         let c1 = ca.gen_cert(&authority1, None).unwrap().0;
         let c2 = ca.gen_cert(&authority2, None).unwrap().0;

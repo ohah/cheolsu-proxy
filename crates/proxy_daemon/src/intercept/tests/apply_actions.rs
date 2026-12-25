@@ -262,3 +262,29 @@ fn test_apply_map_remote_sets_original_header() {
         "https://prod.api.com/v1/users"
     );
 }
+
+/// 헤더에 넣는 파일 경로가 한글이어도 파일 내용을 그대로 응답해야 한다.
+#[tokio::test]
+async fn test_apply_map_local_with_non_ascii_path_and_header() {
+    use http_body_util::BodyExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("목업.json");
+    std::fs::write(&path, "{}").unwrap();
+    let headers = std::collections::HashMap::from([("x-memo".to_string(), "한글".to_string())]);
+
+    let response = LoggingHandler::apply_map_local(
+        path.to_str().unwrap(),
+        201,
+        &headers,
+        "GET",
+        "https://example.com/api",
+        "rule",
+    )
+    .await;
+
+    assert_eq!(response.status(), 201);
+    assert_eq!(response.headers()["x-memo"].as_bytes(), "한글".as_bytes());
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(&body[..], b"{}");
+}

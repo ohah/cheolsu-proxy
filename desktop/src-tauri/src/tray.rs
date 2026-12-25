@@ -169,8 +169,7 @@ pub fn setup_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .build()?;
 
     let _tray = TrayIconBuilder::new()
-        .icon(tray_icon)
-        .icon_as_template(true)
+        .icon_templated(tray_icon)
         .tooltip("Cheolsu Proxy")
         .menu(&menu)
         .show_menu_on_left_click(false)

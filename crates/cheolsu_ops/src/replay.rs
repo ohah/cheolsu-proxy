@@ -19,7 +19,7 @@ pub async fn replay_request(p: ReplayRequestParams) -> OpResult {
     let mut builder = client.request(method, &p.url);
     if let Some(headers) = p.headers {
         for (k, v) in headers {
-            builder = builder.header(k, v);
+            builder = builder.header(k, v.as_bytes());
         }
     }
     if let Some(body) = p.body {
@@ -204,7 +204,7 @@ pub async fn advanced_repeat(p: AdvancedRepeatParams) -> OpResult {
             let mut builder = client.request(method, &url);
             if let Some(ref headers) = headers {
                 for (k, v) in headers {
-                    builder = builder.header(k.as_str(), v.as_str());
+                    builder = builder.header(k.as_str(), v.as_bytes());
                 }
             }
             if let Some(ref body) = body {

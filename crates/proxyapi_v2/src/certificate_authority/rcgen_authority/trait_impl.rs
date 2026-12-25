@@ -63,8 +63,9 @@ impl RcgenAuthority {
                     }
                     if verify_config.ca_certs.is_empty() || !verify_config.required {
                         // 모든 인증서 수락 (선택적 요청) - 인증서 없어도 연결 허용
-                        let verifier = tokio_rustls::rustls::server::WebPkiClientVerifier::builder(
+                        let verifier = tokio_rustls::rustls::server::WebPkiClientVerifier::builder_with_provider(
                             Arc::new(tokio_rustls::rustls::RootCertStore::empty()),
+                            Arc::clone(&self.provider),
                         )
                         .allow_unauthenticated()
                         .build()
@@ -89,8 +90,9 @@ impl RcgenAuthority {
                                 warn!("Failed to add CA cert to root store: {:?}", e);
                             }
                         }
-                        let verifier = tokio_rustls::rustls::server::WebPkiClientVerifier::builder(
+                        let verifier = tokio_rustls::rustls::server::WebPkiClientVerifier::builder_with_provider(
                             Arc::new(root_store),
+                            Arc::clone(&self.provider),
                         )
                         .build()
                         .map_err(|e| {

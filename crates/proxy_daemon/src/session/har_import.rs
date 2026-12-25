@@ -118,7 +118,7 @@ fn convert_har_entry(entry: HarEntryImport) -> Result<RequestInfo, SessionError>
         for h in headers {
             if let (Ok(name), Ok(value)) = (
                 h.name.parse::<HeaderName>(),
-                HeaderValue::from_str(&h.value),
+                crate::header_utils::header_value(&h.value),
             ) {
                 req_headers.insert(name, value);
             }
@@ -152,7 +152,7 @@ fn convert_har_entry(entry: HarEntryImport) -> Result<RequestInfo, SessionError>
             for h in headers {
                 if let (Ok(name), Ok(value)) = (
                     h.name.parse::<HeaderName>(),
-                    HeaderValue::from_str(&h.value),
+                    crate::header_utils::header_value(&h.value),
                 ) {
                     res_headers.insert(name, value);
                 }

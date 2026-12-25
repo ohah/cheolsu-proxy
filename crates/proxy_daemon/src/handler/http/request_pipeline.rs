@@ -336,10 +336,10 @@ impl LoggingHandler {
         let mut response = Response::builder()
             .status(StatusCode::from_u16(entry.status).unwrap_or(StatusCode::OK))
             .header("x-cheolsu-server-replay", "true")
-            .header("x-cheolsu-server-replay-id", &entry.id);
+            .header("x-cheolsu-server-replay-id", entry.id.as_bytes());
 
         for (name, value) in &entry.headers {
-            response = response.header(name.as_str(), value.as_str());
+            response = response.header(name.as_str(), value.as_bytes());
         }
 
         let body_bytes = entry.body.unwrap_or_default();

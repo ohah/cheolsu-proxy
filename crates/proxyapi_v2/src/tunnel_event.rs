@@ -6,7 +6,7 @@ use std::time::Duration;
 
 /// 헤더맵에 값을 안전하게 삽입합니다. 파싱 실패 시 해당 헤더를 건너뜁니다.
 fn insert_header(headers: &mut HeaderMap, name: HeaderName, value: &str) {
-    if let Ok(v) = HeaderValue::from_str(value) {
+    if let Ok(v) = HeaderValue::from_bytes(value.as_bytes()) {
         headers.insert(name, v);
     }
 }

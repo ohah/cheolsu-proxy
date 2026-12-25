@@ -51,7 +51,7 @@ pub(crate) async fn replay_request(params: ReplayRequestParams) -> Result<Replay
         if is_hop_by_hop_header(key) {
             continue;
         }
-        request_builder = request_builder.header(key.as_str(), value.as_str());
+        request_builder = request_builder.header(key.as_str(), value.as_bytes());
     }
 
     if let Some(body) = params.body {
@@ -237,7 +237,7 @@ pub(crate) async fn advanced_repeat<R: Runtime>(
             let mut request_builder = client.request(method, &*url);
 
             for (key, value) in &*headers {
-                request_builder = request_builder.header(key.as_str(), value.as_str());
+                request_builder = request_builder.header(key.as_str(), value.as_bytes());
             }
 
             if let Some(body) = body.as_ref() {

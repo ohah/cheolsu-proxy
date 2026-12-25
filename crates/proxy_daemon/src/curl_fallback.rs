@@ -98,9 +98,10 @@ pub fn parse_curl_response(raw: &[u8]) -> Result<Response<Body>, Box<dyn std::er
                 continue;
             }
 
-            if let (Ok(header_name), Ok(header_value)) =
-                (name.parse::<HeaderName>(), value.parse::<HeaderValue>())
-            {
+            if let (Ok(header_name), Ok(header_value)) = (
+                name.parse::<HeaderName>(),
+                crate::header_utils::header_value(value),
+            ) {
                 headers.insert(header_name, header_value);
             }
         }

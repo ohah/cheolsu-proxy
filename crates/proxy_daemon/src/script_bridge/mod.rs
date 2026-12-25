@@ -1,6 +1,6 @@
 use proxy_v2_models::ProxiedRequest;
 use proxyapi_v2::{
-    hyper::http::{HeaderName, HeaderValue, StatusCode},
+    hyper::http::{HeaderName, StatusCode},
     hyper::{Request, Response},
     Body,
 };
@@ -49,7 +49,7 @@ impl LoggingHandler {
         for (name, value) in &modified.headers {
             if let (Ok(hn), Ok(hv)) = (
                 HeaderName::from_bytes(name.as_bytes()),
-                HeaderValue::from_str(value),
+                crate::header_utils::header_value(value),
             ) {
                 req.headers_mut().insert(hn, hv);
             }
@@ -76,7 +76,7 @@ impl LoggingHandler {
             .header("x-cheolsu-scripted", "true");
 
         for (name, value) in &script_res.headers {
-            builder = builder.header(name.as_str(), value.as_str());
+            builder = builder.header(name.as_str(), value.as_bytes());
         }
 
         let body = script_res.body.clone().unwrap_or_default();
@@ -104,7 +104,7 @@ impl LoggingHandler {
         for (name, value) in &modified.headers {
             if let (Ok(hn), Ok(hv)) = (
                 HeaderName::from_bytes(name.as_bytes()),
-                HeaderValue::from_str(value),
+                crate::header_utils::header_value(value),
             ) {
                 parts.headers.insert(hn, hv);
             }

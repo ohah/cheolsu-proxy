@@ -1,4 +1,5 @@
 /// 인터셉트 모듈에서 사용하는 공통 헬퍼 함수 및 정규식 캐시
+use crate::header_utils::header_value;
 use lru::LruCache;
 use proxyapi_v2::hyper::http::{HeaderMap, HeaderName, HeaderValue};
 use proxyapi_v2::Body;
@@ -45,10 +46,8 @@ pub(crate) fn apply_header_modifications(
         }
     }
     for (name, value) in add_headers {
-        if let (Ok(header_name), Ok(header_value)) =
-            (name.parse::<HeaderName>(), value.parse::<HeaderValue>())
-        {
-            headers.insert(header_name, header_value);
+        if let (Ok(name), Ok(value)) = (name.parse::<HeaderName>(), header_value(value)) {
+            headers.insert(name, value);
         }
     }
 }
@@ -65,9 +64,7 @@ pub(crate) fn rewrite_headers(
             let val_str = value.to_str().ok()?;
             if re.is_match(val_str) {
                 let new_val = re.replace_all(val_str, replace_with);
-                HeaderValue::from_str(&new_val)
-                    .ok()
-                    .map(|hv| (name.clone(), hv))
+                header_value(&new_val).ok().map(|hv| (name.clone(), hv))
             } else {
                 None
             }

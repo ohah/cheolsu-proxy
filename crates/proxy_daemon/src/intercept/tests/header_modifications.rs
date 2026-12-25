@@ -72,3 +72,11 @@ fn test_apply_header_modifications_empty_operations() {
         "value"
     );
 }
+
+#[test]
+fn test_apply_header_modifications_keeps_non_ascii_value() {
+    let mut headers = HeaderMap::new();
+    let add = std::collections::HashMap::from([("x-memo".to_string(), "한글".to_string())]);
+    apply_header_modifications(&mut headers, &[], &add);
+    assert_eq!(headers["x-memo"].as_bytes(), "한글".as_bytes());
+}

@@ -134,7 +134,7 @@ impl LoggingHandler {
                 return response_helpers::build_response(
                     Response::builder()
                         .status(StatusCode::NOT_FOUND)
-                        .header("x-cheolsu-map-local-error", e.to_string()),
+                        .header("x-cheolsu-map-local-error", e.to_string().as_bytes()),
                     Body::from(format!("Map Local Error: file not found - {}", file_path)),
                 );
             }
@@ -142,18 +142,18 @@ impl LoggingHandler {
 
         let mut response = Response::builder()
             .status(StatusCode::from_u16(status_code).unwrap_or(StatusCode::OK))
-            .header("x-cheolsu-map-local", file_path)
+            .header("x-cheolsu-map-local", file_path.as_bytes())
             .header("content-length", file_bytes.len().to_string());
 
         let content_type = headers
             .get("content-type")
             .cloned()
             .unwrap_or_else(|| Self::guess_content_type(file_path));
-        response = response.header("content-type", content_type);
+        response = response.header("content-type", content_type.as_bytes());
 
         for (name, value) in headers {
             if name.to_lowercase() != "content-type" {
-                response = response.header(name.as_str(), value.as_str());
+                response = response.header(name.as_str(), value.as_bytes());
             }
         }
 

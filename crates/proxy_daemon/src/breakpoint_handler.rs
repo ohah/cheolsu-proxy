@@ -54,7 +54,7 @@ impl LoggingHandler {
                     for (name, value) in hdrs {
                         if let (Ok(header_name), Ok(header_value)) = (
                             name.parse::<proxyapi_v2::hyper::http::HeaderName>(),
-                            value.parse::<proxyapi_v2::hyper::http::HeaderValue>(),
+                            crate::header_utils::header_value(&value),
                         ) {
                             req.headers_mut().insert(header_name, header_value);
                         }
@@ -136,7 +136,7 @@ impl LoggingHandler {
                     for (name, value) in hdrs {
                         if let (Ok(header_name), Ok(header_value)) = (
                             name.parse::<proxyapi_v2::hyper::http::HeaderName>(),
-                            value.parse::<proxyapi_v2::hyper::http::HeaderValue>(),
+                            crate::header_utils::header_value(&value),
                         ) {
                             res.headers_mut().insert(header_name, header_value);
                         }

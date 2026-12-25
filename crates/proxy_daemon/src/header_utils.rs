@@ -1,4 +1,12 @@
-use proxyapi_v2::hyper::http::HeaderMap;
+use proxyapi_v2::hyper::http::{header::InvalidHeaderValue, HeaderMap, HeaderValue};
+
+/// 사용자가 지정하거나 외부에서 읽은 문자열로 헤더 값을 만든다.
+///
+/// `HeaderValue::from_str`와 `&str`을 받는 빌더는 http 1.6부터 ASCII가 아닌 문자를 거부한다.
+/// 한글 파일 경로나 헤더 값이 빠지거나 응답 생성이 실패하지 않도록 UTF-8 바이트 그대로 넣는다.
+pub(crate) fn header_value(value: &str) -> Result<HeaderValue, InvalidHeaderValue> {
+    HeaderValue::from_bytes(value.as_bytes())
+}
 
 /// 바디를 교체할 때 기존 인코딩/길이 관련 헤더를 제거하는 헬퍼 함수.
 ///
