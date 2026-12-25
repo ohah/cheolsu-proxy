@@ -6,7 +6,7 @@ use crate::server::CheolsuMcpServer;
 
 impl CheolsuMcpServer {
     #[tool(
-        description = "List all server replay entries. When enabled, matching incoming requests will receive the cached response instead of being forwarded to the upstream server."
+        description = "List the server replay entries added through this server; entries created elsewhere, such as in the desktop app, are not shown. Requests with the same method and exact URL receive the cached response instead of being forwarded to the upstream server."
     )]
     pub(crate) async fn list_server_replay(&self) -> Result<CallToolResult, McpError> {
         op_result_to_mcp(cheolsu_ops::server_replay::list_server_replay(
@@ -15,7 +15,7 @@ impl CheolsuMcpServer {
     }
 
     #[tool(
-        description = "Add a captured transaction to server replay. The response from this transaction will be returned for matching future requests instead of forwarding to the upstream server."
+        description = "Add a captured transaction to server replay. The response from this transaction will be returned for future requests with the same method and exact URL (query string included) instead of forwarding to the upstream server. Binary response bodies are not stored. Adding an entry replaces any entries that list_server_replay does not show."
     )]
     pub(crate) async fn add_server_replay(
         &self,

@@ -6,7 +6,7 @@ use crate::server::CheolsuMcpServer;
 
 impl CheolsuMcpServer {
     #[tool(
-        description = "Get captured Server-Sent Events (SSE), optionally filtered by connection URI. Returns event type, data, and connection info."
+        description = "Get captured Server-Sent Events (SSE), most recent first, optionally filtered by connection URI. Returns event type, data, and connection info. Event data is cut to 200 bytes."
     )]
     pub(crate) async fn get_sse_events(
         &self,

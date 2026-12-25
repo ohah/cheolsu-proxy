@@ -48,7 +48,7 @@ impl CheolsuMcpServer {
     }
 
     #[tool(
-        description = "Update quick proxy settings. no_caching removes cache headers, block_cookies removes cookie headers, no_gzip disables gzip encoding, block_quic strips Alt-Svc headers to prevent QUIC/HTTP3 upgrades."
+        description = "Update quick proxy settings. no_caching removes cache headers, block_cookies removes cookie headers, no_gzip disables gzip encoding, block_quic strips Alt-Svc headers to prevent QUIC/HTTP3 upgrades. Every call writes all four values, and block_quic is turned off when omitted, so include the settings that should stay on."
     )]
     pub(crate) async fn update_quick_settings(
         &self,
@@ -68,7 +68,7 @@ impl CheolsuMcpServer {
     }
 
     #[tool(
-        description = "Configure SSL proxying list. In blacklist mode (default), all domains are intercepted except listed ones. In whitelist mode, only listed domains are intercepted."
+        description = "Replace the SSL proxying list and its mode; existing entries that are not included are removed. In blacklist mode (default), all domains are intercepted except listed ones and the default passthrough domains (sign-in providers such as accounts.google.com). In whitelist mode, only listed domains are intercepted, or every domain if no entry is enabled."
     )]
     pub(crate) async fn update_ssl_proxying_list(
         &self,

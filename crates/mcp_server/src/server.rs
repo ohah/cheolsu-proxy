@@ -151,7 +151,7 @@ impl ServerHandler for CheolsuMcpServer {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::from_build_env())
             .with_instructions(
-                "Cheolsu Proxy MCP Server — search/inspect captured HTTP & WebSocket traffic, replay requests, and manage intercept rules. Start the Cheolsu Proxy app first.".to_string(),
+                "Cheolsu Proxy MCP Server — search/inspect captured HTTP, WebSocket, and SSE traffic, replay requests, and manage intercept rules. The Cheolsu Proxy app must be running before this server starts, because the server connects only once, at startup. If proxy_status shows \"MCP connected: false\", start the app and restart this server. Traffic is recorded only while this server is connected. The update_* settings tools overwrite the whole setting, and no tool reads the current values.".to_string(),
             )
     }
 }

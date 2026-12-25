@@ -6,7 +6,7 @@ use crate::server::CheolsuMcpServer;
 
 impl CheolsuMcpServer {
     #[tool(
-        description = "Send an HTTP request directly (bypassing the proxy). Useful for testing and replaying captured requests."
+        description = "Send a real HTTP request directly to the target server, bypassing the proxy, so it is not captured and intercept rules do not apply. Repeating a POST, PUT, or DELETE repeats its side effects. TLS certificates are not verified, and text response bodies over 10,000 bytes are truncated."
     )]
     pub(crate) async fn replay_request(
         &self,

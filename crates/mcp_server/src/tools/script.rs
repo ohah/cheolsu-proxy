@@ -6,7 +6,7 @@ use crate::server::CheolsuMcpServer;
 
 impl CheolsuMcpServer {
     #[tool(
-        description = "Load a JavaScript/TypeScript script to intercept and modify proxy traffic. Provide either a file path or inline code. The script can use cheolsu.onRequest(), cheolsu.onResponse(), cheolsu.onWebSocketMessage() hooks."
+        description = "Load a JavaScript/TypeScript script to intercept and modify proxy traffic. Provide either a file path or inline code. Each hook returns an object with an action: cheolsu.onRequest(req) returns forward, modify (with request), or respond (with response); cheolsu.onResponse(req, res) returns forward or modify (with response); cheolsu.onWebSocketMessage(msg) returns forward, modify (with payload and is_binary), or drop; cheolsu.onSSEMessage(event) returns forward or drop. Scripts have console and timers, but no fetch, require, or file access. Success means the script was sent to the proxy; syntax and load errors are not reported back."
     )]
     pub(crate) async fn load_script(
         &self,

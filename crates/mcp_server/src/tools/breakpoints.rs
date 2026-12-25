@@ -6,14 +6,14 @@ use crate::server::CheolsuMcpServer;
 
 impl CheolsuMcpServer {
     #[tool(
-        description = "List all current breakpoint rules. Breakpoints pause matching requests/responses for manual inspection and editing."
+        description = "List breakpoint rules. Breakpoints pause matching requests/responses for manual inspection and editing. Rules that already existed when this server connected are not shown."
     )]
     pub(crate) async fn list_breakpoints(&self) -> Result<CallToolResult, McpError> {
         op_result_to_mcp(cheolsu_ops::breakpoints::list_breakpoints(&self.ops_ctx()))
     }
 
     #[tool(
-        description = "Add a breakpoint rule. When a matching request or response is intercepted, it will be paused for manual editing. Use list_pending_breakpoints to see paused items and resolve_breakpoint to continue."
+        description = "Add a breakpoint rule. A matching request or response is paused for manual editing and is forwarded unchanged after 60 seconds if nobody resolves it. Paused items appear in the desktop app and the TUI, not in this server. Adding a rule replaces any rules that list_breakpoints does not show."
     )]
     pub(crate) async fn add_breakpoint(
         &self,
@@ -31,14 +31,14 @@ impl CheolsuMcpServer {
     }
 
     #[tool(
-        description = "List currently paused (pending) breakpoints waiting for resolution. Returns breakpoint IDs that can be used with resolve_breakpoint."
+        description = "Not supported over MCP: returns a fixed notice, never the paused items or their IDs. Paused items appear in the desktop app and the TUI."
     )]
     pub(crate) async fn list_pending_breakpoints(&self) -> Result<CallToolResult, McpError> {
         op_result_to_mcp(cheolsu_ops::breakpoints::list_pending_breakpoints())
     }
 
     #[tool(
-        description = "Resolve a pending breakpoint. Choose an action: 'forward' (pass through as-is), 'modify_and_forward' (edit headers/body/status then forward), 'drop' (discard), or 'abort' (return error)."
+        description = "Resolve a paused request or response. Choose an action: 'forward' (pass through as-is), 'modify_and_forward' (edit headers/body/status then forward), 'drop' (discard), or 'abort' (return error). This server cannot look up the ID of a paused item. Success means the command was sent; an unknown or expired ID is not reported."
     )]
     pub(crate) async fn resolve_breakpoint(
         &self,

@@ -6,7 +6,7 @@ use crate::server::CheolsuMcpServer;
 
 impl CheolsuMcpServer {
     #[tool(
-        description = "Replay multiple captured HTTP transactions in sequence. Provide transaction IDs from search_traffic results. Optionally add delay between requests."
+        description = "Re-send captured HTTP transactions in order, directly to their servers, repeating any side effects. Provide transaction IDs from search_traffic results. Optionally add delay between requests. Returns status, size, and time for each request, not response bodies."
     )]
     pub(crate) async fn replay_sequence(
         &self,
@@ -16,7 +16,7 @@ impl CheolsuMcpServer {
     }
 
     #[tool(
-        description = "Repeat an HTTP request multiple times with configurable concurrency and delay. Returns aggregated statistics (success/failure count, avg/min/max time, RPS)."
+        description = "Send the same HTTP request repeatedly, directly to the target server, with configurable concurrency and delay. Returns aggregated statistics (success/failure count, avg/min/max time, RPS, status code distribution). Any HTTP response counts as a success, including 4xx and 5xx; a failure means no response."
     )]
     pub(crate) async fn advanced_repeat(
         &self,

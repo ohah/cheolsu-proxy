@@ -11,7 +11,7 @@ pub struct SearchTrafficParams {
     pub method: Option<String>,
     /// Filter by response status code
     pub status: Option<u16>,
-    /// Filter by URL path substring
+    /// Filter by substring of the full URL (not limited to the path)
     pub path: Option<String>,
     /// Maximum results to return (default: 50)
     pub limit: Option<usize>,
@@ -123,7 +123,7 @@ pub struct RemoveBreakpointParams {
 #[derive(Debug, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResolveBreakpointParams {
-    /// Breakpoint ID to resolve (from list_pending_breakpoints)
+    /// ID of the paused item (not the ID of a breakpoint rule, although both start with "bp_")
     pub id: String,
     /// Action: "forward", "modify_and_forward", "drop", "abort"
     pub action: String,

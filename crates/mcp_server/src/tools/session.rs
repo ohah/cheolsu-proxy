@@ -6,7 +6,7 @@ use crate::server::CheolsuMcpServer;
 
 impl CheolsuMcpServer {
     #[tool(
-        description = "Save captured traffic to a .cheolsu session file. Use .cheolsu.gz extension for gzip compression. Optionally filter by URL substring."
+        description = "Save captured HTTP transactions, WebSocket messages, and intercept rules to a .cheolsu session file. Use .cheolsu.gz extension for gzip compression. The optional URL filter applies to HTTP transactions only. SSE events are not saved."
     )]
     pub(crate) async fn save_session(
         &self,
@@ -16,7 +16,7 @@ impl CheolsuMcpServer {
     }
 
     #[tool(
-        description = "Load a session file (.cheolsu, .cheolsu.gz) or import a HAR file (.har) into the traffic viewer. By default replaces current traffic; set append=true to add to existing."
+        description = "Load a session file (.cheolsu, .cheolsu.gz) or import a HAR file (.har) into this server's memory for the search and analysis tools; the desktop app's traffic list does not change. By default replaces the traffic held here; set append=true to add to it. Intercept rules in a session file are also added to the running proxy, and enabled ones take effect immediately."
     )]
     pub(crate) async fn load_session(
         &self,
