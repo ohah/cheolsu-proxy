@@ -2,8 +2,8 @@ import { defineConfig } from "@rspress/core";
 
 export default defineConfig({
   root: ".",
-  ssg: {
-    experimentalExcludeRoutePaths: ["/rspress.config"],
+  route: {
+    exclude: ["rspress.config.ts"],
   },
   base: process.env.NODE_ENV === "production" ? "/cheolsu-proxy/" : "/",
   title: "Cheolsu Proxy",
