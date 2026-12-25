@@ -1,4 +1,4 @@
-use super::list_sync::{InitialListCollector, RuleLists};
+use super::list_sync::{sync_lists, InitialListCollector};
 use super::state::{ProxyStartResult, ProxyV2State};
 use proxy_daemon::{
     clean_old_cache, ClientCommand, CommandSender, DaemonMessage, ProxyAuthConfig,
@@ -217,7 +217,7 @@ pub(crate) async fn start_proxy_v2<R: Runtime>(
         })
         .expect("event-emitter 스레드 생성 실패");
 
-    let (list_collector, mut initial_syncs) = InitialListCollector::new();
+    let (list_collector, mut initial_syncs) = InitialListCollector::new(&app);
 
     let conn = match proxy_daemon::ensure_daemon(port, &host, move |msg| {
         let Some(msg) = list_collector.filter(msg) else {
@@ -254,10 +254,7 @@ pub(crate) async fn start_proxy_v2<R: Runtime>(
                 if sync.is_reconnect {
                     sync_stored_settings_to_daemon(&app, &sender).await;
                 }
-                RuleLists::read_stored(&app)
-                    .merged_with(sync.lists)
-                    .send(&sender)
-                    .await;
+                sync_lists(&app, sync, &sender).await;
             }
         });
     }
