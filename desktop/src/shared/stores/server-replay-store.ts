@@ -12,6 +12,9 @@ interface ServerReplayStoreState {
   removeEntry: (id: string) => void;
   clearEntries: () => void;
   setEnabled: (enabled: boolean) => void;
+  /** 데몬 이벤트(server_replay_updated)로 수신한 활성 엔트리를 반영할 때 사용.
+   *  데몬에서 이미 반영된 상태이므로 syncToProxy를 호출하지 않는다. */
+  setFromDaemon: (activeEntries: ServerReplayEntry[]) => void;
   syncToProxy: () => void;
 }
 
@@ -49,6 +52,24 @@ export const useServerReplayStore = create<ServerReplayStoreState>()(
       setEnabled: (enabled: boolean) => {
         set({ enabled });
         get().syncToProxy();
+      },
+
+      setFromDaemon: (activeEntries: ServerReplayEntry[]) => {
+        set((state) => {
+          // 데몬에는 켜진 엔트리만 있다. 비었다면 "꺼짐"으로만 표시하고 저장된 엔트리는 남긴다.
+          if (activeEntries.length === 0) {
+            return state.entries.length > 0 ? { enabled: false } : state;
+          }
+          if (state.enabled) return { entries: activeEntries };
+
+          // 앱에서 꺼 둔 동안 외부(MCP/CLI)에서 추가한 경우: 꺼 둔 엔트리를 잃지 않도록 합친다.
+          const activeIds = new Set(activeEntries.map((e) => e.id));
+          const savedOnly = state.entries.filter((e) => !activeIds.has(e.id));
+          return {
+            entries: [...savedOnly, ...activeEntries],
+            enabled: savedOnly.length === 0,
+          };
+        });
       },
 
       syncToProxy: () => {

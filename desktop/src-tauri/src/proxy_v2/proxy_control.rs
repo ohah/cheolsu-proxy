@@ -103,6 +103,11 @@ pub(crate) async fn start_proxy_v2<R: Runtime>(
                                 tracing::warn!("emit breakpoint_rules_updated 실패: {}", e);
                             }
                         }
+                        DaemonMessage::ServerReplayUpdated { entries } => {
+                            if let Err(e) = app.emit("server_replay_updated", entries) {
+                                tracing::warn!("emit server_replay_updated 실패: {}", e);
+                            }
+                        }
                         DaemonMessage::BreakpointHit {
                             id,
                             transaction_id,

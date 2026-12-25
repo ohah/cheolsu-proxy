@@ -5,6 +5,7 @@ import {
   useBreakpointStore,
   useHostMappingStore,
   useReverseProxyStore,
+  useServerReplayStore,
 } from "@/shared/stores";
 import { useSslProxyingStore } from "@/shared/stores/ssl-proxying-store";
 import { useContractStore } from "@/shared/stores/contract-store";
@@ -15,6 +16,7 @@ import type { BreakpointRule, PendingBreakpoint } from "@/entities/breakpoint";
 import type {
   HostMapping,
   ReverseProxyRule,
+  ServerReplayEntry,
   SslProxyingMode,
   SslProxyingEntry,
 } from "@/shared/api/proxy";
@@ -22,7 +24,7 @@ import type { ContractSpecInfo } from "@/entities/proxy";
 
 /**
  * 데몬에서 전달되는 규칙 변경 이벤트(인터셉트, 브레이크포인트, 호스트 매핑,
- * 리버스 프록시, SSL Proxying, Contract Testing 등)를 수신하는 훅
+ * 리버스 프록시, 서버 리플레이, SSL Proxying, Contract Testing 등)를 수신하는 훅
  */
 export function useDaemonSyncListeners() {
   const setInterceptRules = useInterceptRuleStore((s) => s.setRules);
@@ -31,6 +33,7 @@ export function useDaemonSyncListeners() {
   const addPendingBreakpoint = useBreakpointStore((s) => s.addPendingBreakpoint);
   const setHostMappings = useHostMappingStore((s) => s.setMappings);
   const setReverseProxyRules = useReverseProxyStore((s) => s.setRules);
+  const setServerReplayFromDaemon = useServerReplayStore((s) => s.setFromDaemon);
   const setSslFromDaemon = useSslProxyingStore((s) => s.setFromDaemon);
   const setDefaultPassthroughFromDaemon = useSslProxyingStore(
     (s) => s.setDefaultPassthroughFromDaemon,
@@ -95,6 +98,17 @@ export function useDaemonSyncListeners() {
       unlisten.then((f) => f());
     };
   }, [setReverseProxyRules]);
+
+  // 데몬에서 서버 리플레이 엔트리 변경 수신
+  useEffect(() => {
+    const unlisten = listen<ServerReplayEntry[]>("server_replay_updated", (event) => {
+      setServerReplayFromDaemon(event.payload);
+    });
+
+    return () => {
+      unlisten.then((f) => f());
+    };
+  }, [setServerReplayFromDaemon]);
 
   // 데몬에서 SSL Proxying 목록 변경 수신
   useEffect(() => {
