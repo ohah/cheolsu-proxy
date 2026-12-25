@@ -5,14 +5,15 @@
 - 커밋 메시지는 한국어로 작성
 - 응답은 항상 한국어로
 
-## PR 규칙
+## Git 워크플로우
 
-- PR 생성 시 라벨(`enhancement`, `bug` 등 적절한 라벨) 추가
-- PR 생성 시 assignee를 `ohah`로 설정
-- PR 제목은 한국어로 작성
+- PR을 만들지 않고 `main`에 직접 커밋·푸시한다. PR은 사용자가 명시적으로 요청할 때만 만든다(`/pr` 커맨드의 규칙을 따른다)
+- 작업 시작 전과 푸시 직전에 `git pull --rebase origin main`으로 최신화한다
+- `main`에 force push하지 않는다
 - GUI 코드 변경 시 `bun run extract`로 i18n 카탈로그 업데이트 필수
 - Rust 코드 변경 시 `cargo fmt --all`로 포맷 확인 필수
-- CI 체크 항목: Rust Format Check, JavaScript/TypeScript Lint Check, Frontend Unit Tests
+- PR 단계의 CI 검증이 없으므로, 변경 범위에 해당하는 포맷·린트·테스트를 푸시 전에 로컬에서 통과시킨다
+- 푸시 후 CI 결과를 확인하고, 실패하면 바로 수정 커밋을 올린다 (Rust Format Check, Rust Unit Test, JavaScript/TypeScript Lint Check, Frontend Unit Tests)
 
 ## CLI 서브커맨드 가이드라인
 
