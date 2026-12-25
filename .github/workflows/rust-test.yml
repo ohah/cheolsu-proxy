@@ -29,7 +29,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install system dependencies
         run: |
@@ -87,12 +87,13 @@ jobs:
             -subj "/CN=Hudsucker CA/O=Hudsucker"
 
       - name: Setup Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+        uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           toolchain: stable
           cache: true
           matcher: true
           rustflags: ""
+          build-warnings: warn
 
       - name: Run workspace tests (proxyapi_v2 제외)
         env:
@@ -113,7 +114,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install OpenSSL via Homebrew
         run: brew install openssl@3
@@ -169,12 +170,13 @@ jobs:
             -subj "/CN=Hudsucker CA/O=Hudsucker"
 
       - name: Setup Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+        uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           toolchain: stable
           cache: true
           matcher: true
           rustflags: ""
+          build-warnings: warn
 
       - name: Run workspace tests (proxyapi_v2 제외)
         env:
