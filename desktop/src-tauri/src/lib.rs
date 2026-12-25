@@ -34,8 +34,6 @@ use tray::setup_tray;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // #[cfg(debug_assertions)]
-    // let devtools = tauri_plugin_devtools::init();
     {
         #[allow(unused_mut)]
         let mut builder = tauri::Builder::default()
@@ -60,12 +58,6 @@ pub fn run() {
         {
             builder = builder.plugin(tauri_plugin_mcp_bridge::init());
         }
-
-        // DevTools 플러그인 추가 (개발 빌드에서만)
-        // #[cfg(debug_assertions)]
-        // {
-        //     builder = builder.plugin(devtools);
-        // }
 
         builder
             .setup(|app_handle| {

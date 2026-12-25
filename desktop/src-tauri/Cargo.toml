@@ -23,7 +23,6 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2.13.1", features = ["tray-icon", "image-png"] }
 tauri-plugin-opener = "2.7.3"
 tauri-plugin-http = "2.10.0"
-tauri-plugin-devtools = "2.2.3"
 tauri-plugin-clipboard-manager = "2.5.0"
 tokio = { version = "1", features = ["full"] }
 proxy_daemon = { path = "../../crates/proxy_daemon" }
