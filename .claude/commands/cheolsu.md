@@ -1,3 +1,7 @@
+---
+description: Run the cheolsu CLI to check proxy status, manage intercept rules, host mappings and proxy settings, or send HTTP requests. Use when the user asks to operate Cheolsu Proxy from the command line.
+---
+
 # Cheolsu Proxy CLI Command
 
 Execute Cheolsu Proxy CLI commands directly from the conversation.
@@ -39,25 +43,32 @@ cheolsu status
 
 ## Available Subcommands
 
-| Subcommand                                                              | Description                                 |
-| ----------------------------------------------------------------------- | ------------------------------------------- |
-| `traffic search/get/ws/sse/diff/clear/openapi`                          | Search, inspect, compare captured traffic   |
-| `rule list/add/remove`                                                  | Manage intercept rules (block, modify, map) |
-| `breakpoint list/add/remove/pending/resolve`                            | Manage breakpoints                          |
-| `host-mapping list/add/remove`                                          | Manage DNS spoofing / host mapping          |
-| `reverse-proxy list/add/remove`                                         | Manage reverse proxy rules                  |
-| `server-replay list/add/remove/clear`                                   | Manage server replay entries                |
-| `settings upstream-proxy/throttle/proxy-auth/connection-strategy/quick` | Configure proxy settings                    |
-| `analyze performance/errors/endpoints/duplicates/n-plus1/timeline/full` | Analyze traffic                             |
-| `replay request/sequence/repeat`                                        | Send HTTP requests                          |
-| `session save/load`                                                     | Save/load traffic sessions                  |
-| `script load/unload`                                                    | Manage proxy scripts                        |
-| `status`                                                                | Check proxy daemon status                   |
-| `export-har`                                                            | Export traffic as HAR file                  |
-| `tui`                                                                   | Launch TUI mode                             |
+| Subcommand                                                                                                   | Description                                 |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| `traffic search/get/ws/sse/diff/clear/openapi`                                                               | Search, inspect, compare captured traffic   |
+| `rule list/add/remove`                                                                                       | Manage intercept rules (block, modify, map) |
+| `breakpoint list/add/remove/pending/resolve`                                                                 | Manage breakpoints                          |
+| `host-mapping list/add/remove`                                                                               | Manage DNS spoofing / host mapping          |
+| `reverse-proxy list/add/remove`                                                                              | Manage reverse proxy rules                  |
+| `server-replay list/add/remove/clear`                                                                        | Manage server replay entries                |
+| `settings upstream-proxy/throttle/proxy-auth/connection-strategy/quick/client-certificate/ssl-proxying-list` | Configure proxy settings                    |
+| `analyze performance/errors/endpoints/duplicates/n-plus1/timeline/full`                                      | Analyze traffic                             |
+| `replay request/sequence/repeat`                                                                             | Send HTTP requests                          |
+| `session save/load`                                                                                          | Save/load traffic sessions                  |
+| `script load/unload`                                                                                         | Manage proxy scripts                        |
+| `status`                                                                                                     | Check proxy daemon status                   |
+| `export-har`                                                                                                 | Export traffic as HAR file                  |
+| `tui`                                                                                                        | Launch TUI mode                             |
+
+## Limits
+
+Each command opens a new connection, and the daemon does not resend earlier state for everything:
+
+- Commands that read captured traffic (`traffic`, `analyze`, `session save`, `export-har`, `replay sequence`, `server-replay add`) do not see traffic captured before the command ran. Use the Cheolsu Proxy MCP tools or the desktop app for those.
+- `breakpoint`, `reverse-proxy`, and `server-replay` start from an empty list: `list` does not show existing entries, and `add` replaces them.
 
 ## Error Handling
 
 - If the daemon is not running, an error message will be displayed.
   - Guide the user to start the proxy first.
-- If `cheolsu` binary is not in PATH, suggest `cargo build -p cheolsu-cli`.
+- If `cheolsu` is not in PATH, suggest installing it from the desktop app (Settings → Terminal Command). Inside the Cheolsu Proxy repository, `cargo build -p cheolsu-cli --release` creates `target/release/cheolsu`.

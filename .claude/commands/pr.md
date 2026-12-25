@@ -1,3 +1,7 @@
+---
+description: PR을 생성하거나 업데이트한다. 사용자가 PR을 명시적으로 요청했을 때만 사용한다(기본 작업 방식은 main 직접 푸시).
+---
+
 # PR 생성/업데이트 커맨드
 
 변경 사항을 커밋하고, 린트 검사를 수행한 뒤, PR을 생성하거나 기존 PR에 추가한다.
@@ -20,7 +24,7 @@
 ```
 
 - **type**: `feat` | `fix` | `refactor` | `test` | `docs` | `chore` | `style`
-- **scope** (선택): `proxyapi` | `proxyapi_v2` | `proxy_v2_models` | `proxyapi_models` | `desktop` | `document` | `config`
+- **scope** (선택): `proxyapi_v2` | `proxy_v2_models` | `proxy_daemon` | `cheolsu_ops` | `cli` | `mcp_server` | `scripting` | `tui` | `desktop` | `document` | `config` | `deps`
 - **설명**: 한국어로 작성, 무엇을 왜 변경했는지 명확히
 
 ### 커밋 순서
@@ -95,7 +99,7 @@ EOF
 
 ## 4. PR 본문 작성 규칙
 
-PR 본문은 **한국어**로 최대한 자세하게 작성한다.
+PR 본문은 **한국어**로 작성한다. diff만 봐서는 알 수 없는 배경, 결정한 이유, 검증 방법을 중심으로 쓴다.
 
 ### 필수 섹션
 
