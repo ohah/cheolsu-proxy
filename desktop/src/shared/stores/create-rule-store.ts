@@ -3,7 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { toast } from "sonner";
 import { createTauriStorage } from "@/shared/lib/tauri-store-storage";
 import type { InterceptRule } from "@/entities/intercept-rule";
-import { registerRuleStore, syncAllRulesToProxy, waitForDaemonRules } from "./sync-rules";
+import { registerRuleStore, syncAllRulesToProxy } from "./sync-rules";
 
 export interface RuleStoreState {
   rules: InterceptRule[];
@@ -73,13 +73,9 @@ export function createRuleStore(config: RuleStoreConfig) {
       }),
       {
         name: config.storeName,
+        // 저장된 규칙은 앱이 데몬에 접속할 때 Rust(list_sync.rs)가 데몬의 목록과 합쳐서 올린다.
+        // 여기서 따로 보내면 외부(MCP/CLI/TUI)에서 바꾼 항목을 덮어쓴다.
         storage: createJSONStorage(() => createTauriStorage()),
-        onRehydrateStorage: () => (state) => {
-          if (state?.rules.length) {
-            // 외부 규칙(MCP/TUI) 보존을 위해 데몬 규칙 수신 후 동기화
-            waitForDaemonRules().then(() => state.syncToProxy());
-          }
-        },
       },
     ),
   );

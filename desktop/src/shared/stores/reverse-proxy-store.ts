@@ -67,12 +67,9 @@ export const useReverseProxyStore = create<ReverseProxyStoreState>()(
     }),
     {
       name: "cheolsu-reverse-proxy",
+      // 저장된 규칙은 앱이 데몬에 접속할 때 Rust(list_sync.rs)가 데몬의 목록과 합쳐서 올린다.
+      // 여기서 따로 보내면 외부(MCP/CLI/TUI)에서 바꾼 항목을 덮어쓴다.
       storage: createJSONStorage(() => createTauriStorage()),
-      onRehydrateStorage: () => (state) => {
-        if (state?.rules.length) {
-          state.syncToProxy();
-        }
-      },
     },
   ),
 );

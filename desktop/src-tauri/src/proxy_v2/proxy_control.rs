@@ -1,73 +1,13 @@
+use super::list_sync::{InitialListCollector, RuleLists};
 use super::state::{ProxyStartResult, ProxyV2State};
 use proxy_daemon::{
-    clean_old_cache, BreakpointRule, ClientCommand, CommandSender, DaemonMessage, HostMapping,
-    ProxyAuthConfig, ServerReplayEntry, SslProxyingEntry, SslProxyingMode, ThrottleConfig,
-    ThrottlePreset, UpstreamProxyConfig,
+    clean_old_cache, ClientCommand, CommandSender, DaemonMessage, ProxyAuthConfig,
+    SslProxyingEntry, SslProxyingMode, ThrottleConfig, ThrottlePreset, UpstreamProxyConfig,
 };
 use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
-
-/// 데몬의 초기 동기화를 기다리는 최대 시간
-const INITIAL_SYNC_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
-
-/// 앱이 접속했을 때 데몬이 이미 갖고 있던 목록
-#[derive(Default)]
-struct DaemonLists {
-    breakpoints: Vec<BreakpointRule>,
-    server_replay: Vec<ServerReplayEntry>,
-}
-
-/// 데몬 접속 직후의 초기 동기화에서 기존 목록을 모아 한 번만 넘겨준다.
-///
-/// 데몬은 목록이 비어 있으면 보내지 않고, ScriptStatus를 초기 동기화의 마지막 메시지로 보낸다.
-struct InitialSyncCollector {
-    /// 초기 동기화가 끝나면 비운다.
-    pending: std::sync::Mutex<Option<PendingSync>>,
-}
-
-struct PendingSync {
-    tx: tokio::sync::oneshot::Sender<DaemonLists>,
-    lists: DaemonLists,
-}
-
-impl InitialSyncCollector {
-    fn new() -> (Self, tokio::sync::oneshot::Receiver<DaemonLists>) {
-        let (tx, rx) = tokio::sync::oneshot::channel();
-        let collector = Self {
-            pending: std::sync::Mutex::new(Some(PendingSync {
-                tx,
-                lists: DaemonLists::default(),
-            })),
-        };
-        (collector, rx)
-    }
-
-    fn observe(&self, msg: &DaemonMessage) {
-        let Ok(mut pending) = self.pending.lock() else {
-            return;
-        };
-        match msg {
-            DaemonMessage::BreakpointRulesUpdated { rules } => {
-                if let Some(pending) = pending.as_mut() {
-                    pending.lists.breakpoints = rules.clone();
-                }
-            }
-            DaemonMessage::ServerReplayUpdated { entries } => {
-                if let Some(pending) = pending.as_mut() {
-                    pending.lists.server_replay = entries.clone();
-                }
-            }
-            DaemonMessage::ScriptStatus { .. } => {
-                if let Some(PendingSync { tx, lists }) = pending.take() {
-                    let _ = tx.send(lists);
-                }
-            }
-            _ => {}
-        }
-    }
-}
 
 #[tauri::command]
 pub(crate) async fn start_proxy_v2<R: Runtime>(
@@ -277,12 +217,12 @@ pub(crate) async fn start_proxy_v2<R: Runtime>(
         })
         .expect("event-emitter 스레드 생성 실패");
 
-    // 접속하면 화면이 데몬의 목록을 받아 저장 파일을 바꾸므로, 저장된 목록은 접속 전에 읽는다.
-    let stored_lists = StoredLists::read(&app);
-    let (sync_collector, initial_sync) = InitialSyncCollector::new();
+    let (list_collector, mut initial_syncs) = InitialListCollector::new();
 
     let conn = match proxy_daemon::ensure_daemon(port, &host, move |msg| {
-        sync_collector.observe(&msg);
+        let Some(msg) = list_collector.filter(msg) else {
+            return;
+        };
         if let Err(e) = event_tx.try_send(msg) {
             tracing::warn!("이벤트 채널 전송 실패 (백프레셔): {}", e);
         }
@@ -306,13 +246,20 @@ pub(crate) async fn start_proxy_v2<R: Runtime>(
     if let Some(ref conn) = *proxy_guard {
         let sender = conn.command_sender();
         sync_stored_settings_to_daemon(&app, &sender).await;
-        match tokio::time::timeout(INITIAL_SYNC_TIMEOUT, initial_sync).await {
-            Ok(Ok(daemon_lists)) => stored_lists.merge_into_daemon(daemon_lists, &sender).await,
-            // 목록 전체를 보내 갱신하므로, 데몬의 현재 목록을 모르는 채로 보내면 덮어쓴다.
-            _ => tracing::warn!(
-                "브레이크포인트·서버 리플레이 동기화 생략: 데몬의 현재 목록을 받지 못함"
-            ),
-        }
+
+        // 접속할 때마다(데몬이 재시작되어 다시 붙은 경우 포함) 저장된 목록과 합친다.
+        // 연결을 끊으면 송신자가 사라져 태스크도 끝난다.
+        tauri::async_runtime::spawn(async move {
+            while let Some(sync) = initial_syncs.recv().await {
+                if sync.is_reconnect {
+                    sync_stored_settings_to_daemon(&app, &sender).await;
+                }
+                RuleLists::read_stored(&app)
+                    .merged_with(sync.lists)
+                    .send(&sender)
+                    .await;
+            }
+        });
     }
 
     let log_path = proxy_daemon::daemon::app_support_dir()
@@ -330,7 +277,10 @@ pub(crate) async fn start_proxy_v2<R: Runtime>(
     })
 }
 
-fn read_store_state<R: Runtime>(app: &AppHandle<R>, store_name: &str) -> Option<serde_json::Value> {
+pub(super) fn read_store_state<R: Runtime>(
+    app: &AppHandle<R>,
+    store_name: &str,
+) -> Option<serde_json::Value> {
     let app_data = app.path().app_data_dir().ok()?;
     let store_path = app_data.join(format!("{}.json", store_name));
     let content = std::fs::read_to_string(&store_path).ok()?;
@@ -338,75 +288,6 @@ fn read_store_state<R: Runtime>(app: &AppHandle<R>, store_name: &str) -> Option<
     let state_str = store_json.get("state")?.as_str()?;
     let zustand_wrapper: serde_json::Value = serde_json::from_str(state_str).ok()?;
     zustand_wrapper.get("state").cloned()
-}
-
-/// 앱에 저장된 서버 리플레이 상태에서 데몬에 올릴 엔트리를 꺼낸다. 꺼져 있으면 비어 있다.
-fn enabled_replay_entries(stored: &serde_json::Value) -> Vec<ServerReplayEntry> {
-    if !stored
-        .get("enabled")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false)
-    {
-        return Vec::new();
-    }
-    stored
-        .get("entries")
-        .and_then(|v| serde_json::from_value(v.clone()).ok())
-        .unwrap_or_default()
-}
-
-/// 저장된 목록에, 앱이 꺼진 동안 외부(MCP/CLI/TUI)에서 바뀐 데몬의 목록을 합친다.
-///
-/// 양쪽에 다 있는 항목은 데몬의 것이 더 최신이므로 데몬을 따른다.
-fn merge_by_id<T>(stored: Vec<T>, daemon: Vec<T>, id: impl Fn(&T) -> &str) -> Vec<T> {
-    let mut merged = stored;
-    for item in daemon {
-        match merged.iter_mut().find(|m| id(m) == id(&item)) {
-            Some(existing) => *existing = item,
-            None => merged.push(item),
-        }
-    }
-    merged
-}
-
-/// 앱에 저장된 목록 중, 데몬의 기존 목록과 합쳐서 올려야 하는 것
-struct StoredLists {
-    breakpoints: Vec<BreakpointRule>,
-    server_replay: Vec<ServerReplayEntry>,
-}
-
-impl StoredLists {
-    fn read<R: Runtime>(app: &AppHandle<R>) -> Self {
-        Self {
-            breakpoints: read_store_state(app, "cheolsu-breakpoint-rules")
-                .and_then(|state| serde_json::from_value(state.get("rules")?.clone()).ok())
-                .unwrap_or_default(),
-            server_replay: read_store_state(app, "cheolsu-server-replay")
-                .map(|state| enabled_replay_entries(&state))
-                .unwrap_or_default(),
-        }
-    }
-
-    async fn merge_into_daemon(self, daemon: DaemonLists, sender: &CommandSender) {
-        if !self.breakpoints.is_empty() {
-            let rules = merge_by_id(self.breakpoints, daemon.breakpoints, |r| &r.id);
-            if let Err(e) = sender
-                .send_command(&ClientCommand::UpdateBreakpointRules { rules })
-                .await
-            {
-                tracing::warn!("설정 동기화 실패 (BreakpointRules): {}", e);
-            }
-        }
-        if !self.server_replay.is_empty() {
-            let entries = merge_by_id(self.server_replay, daemon.server_replay, |e| &e.id);
-            if let Err(e) = sender
-                .send_command(&ClientCommand::UpdateServerReplay { entries })
-                .await
-            {
-                tracing::warn!("설정 동기화 실패 (ServerReplay): {}", e);
-            }
-        }
-    }
 }
 
 async fn sync_stored_settings_to_daemon<R: Runtime>(app: &AppHandle<R>, sender: &CommandSender) {
@@ -577,21 +458,6 @@ async fn sync_stored_settings_to_daemon<R: Runtime>(app: &AppHandle<R>, sender: 
         }
     }
 
-    if let Some(hm) = read_store_state(app, "cheolsu-host-mappings") {
-        let mappings: Vec<HostMapping> = hm
-            .get("hostMappings")
-            .and_then(|v| serde_json::from_value(v.clone()).ok())
-            .unwrap_or_default();
-        if !mappings.is_empty() {
-            if let Err(e) = sender
-                .send_command(&ClientCommand::UpdateHostMappings { mappings })
-                .await
-            {
-                tracing::warn!("설정 동기화 실패 (HostMappings): {}", e);
-            }
-        }
-    }
-
     tracing::info!("저장된 설정을 데몬에 동기화 완료");
 }
 
@@ -640,111 +506,4 @@ pub(crate) async fn clean_old_proxy_cache(days: u64) -> Result<String, String> {
     })
     .await
     .map_err(|e| format!("캐시 정리 태스크 실패: {}", e))?
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn entry(id: &str) -> ServerReplayEntry {
-        ServerReplayEntry {
-            id: id.to_string(),
-            method: "GET".to_string(),
-            url: format!("https://api.test/{id}"),
-            status: 200,
-            headers: Default::default(),
-            body: None,
-        }
-    }
-
-    fn ids(entries: &[ServerReplayEntry]) -> Vec<&str> {
-        entries.iter().map(|e| e.id.as_str()).collect()
-    }
-
-    fn script_status() -> DaemonMessage {
-        DaemonMessage::ScriptStatus {
-            active: false,
-            path: None,
-            message: String::new(),
-        }
-    }
-
-    /// 프런트엔드 server-replay-store가 저장하는 형태 그대로 읽어야 한다.
-    #[test]
-    fn reads_entries_when_stored_replay_is_enabled() {
-        let stored = serde_json::json!({
-            "entries": [{
-                "id": "saved", "method": "GET", "url": "https://api.test/saved",
-                "status": 200, "headers": {}
-            }],
-            "enabled": true
-        });
-        assert_eq!(ids(&enabled_replay_entries(&stored)), ["saved"]);
-    }
-
-    #[test]
-    fn ignores_entries_when_stored_replay_is_disabled() {
-        let stored = serde_json::json!({
-            "entries": [{
-                "id": "saved", "method": "GET", "url": "https://api.test/saved",
-                "status": 200, "headers": {}
-            }],
-            "enabled": false
-        });
-        assert!(enabled_replay_entries(&stored).is_empty());
-    }
-
-    fn breakpoint(id: &str, enabled: bool) -> BreakpointRule {
-        BreakpointRule {
-            id: id.to_string(),
-            pattern: "*".to_string(),
-            break_on_request: true,
-            break_on_response: false,
-            enabled,
-        }
-    }
-
-    #[test]
-    fn merge_keeps_items_from_both_sides_and_prefers_daemon() {
-        let merged = merge_by_id(
-            vec![breakpoint("saved", true), breakpoint("both", true)],
-            vec![breakpoint("both", false), breakpoint("external", true)],
-            |r| &r.id,
-        );
-        let result: Vec<_> = merged.iter().map(|r| (r.id.as_str(), r.enabled)).collect();
-        assert_eq!(
-            result,
-            [("saved", true), ("both", false), ("external", true)]
-        );
-    }
-
-    #[test]
-    fn collector_returns_lists_received_before_sync_ends() {
-        let (collector, mut rx) = InitialSyncCollector::new();
-        collector.observe(&DaemonMessage::BreakpointRulesUpdated {
-            rules: vec![breakpoint("bp_0", true)],
-        });
-        collector.observe(&DaemonMessage::ServerReplayUpdated {
-            entries: vec![entry("sr_0")],
-        });
-        assert!(rx.try_recv().is_err());
-
-        collector.observe(&script_status());
-        // 초기 동기화가 끝난 뒤의 변경은 결과에 영향을 주지 않는다.
-        collector.observe(&DaemonMessage::ServerReplayUpdated { entries: vec![] });
-
-        let lists = rx.try_recv().unwrap();
-        assert_eq!(lists.breakpoints[0].id, "bp_0");
-        assert_eq!(ids(&lists.server_replay), ["sr_0"]);
-    }
-
-    #[test]
-    fn collector_returns_empty_lists_when_daemon_has_none() {
-        let (collector, mut rx) = InitialSyncCollector::new();
-        collector.observe(&script_status());
-
-        let lists = rx.try_recv().unwrap();
-        assert!(lists.breakpoints.is_empty());
-        assert!(lists.server_replay.is_empty());
-    }
 }

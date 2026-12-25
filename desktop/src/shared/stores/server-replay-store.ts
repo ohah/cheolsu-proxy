@@ -86,8 +86,8 @@ export const useServerReplayStore = create<ServerReplayStoreState>()(
     }),
     {
       name: "cheolsu-server-replay",
-      // 저장된 엔트리는 프록시를 시작할 때 Rust(start_proxy_v2)가 데몬의 엔트리와 합쳐서 올린다.
-      // 여기서 따로 보내면 앱이 꺼진 동안 외부(MCP/CLI)에서 추가한 엔트리를 덮어쓴다.
+      // 저장된 엔트리는 앱이 데몬에 접속할 때 Rust(list_sync.rs)가 데몬의 목록과 합쳐서 올린다.
+      // 여기서 따로 보내면 외부(MCP/CLI/TUI)에서 바꾼 항목을 덮어쓴다.
       storage: createJSONStorage(() => createTauriStorage()),
     },
   ),

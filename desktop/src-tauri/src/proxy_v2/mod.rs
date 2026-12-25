@@ -4,6 +4,7 @@ mod cli;
 mod contract;
 mod diff;
 mod intercept;
+mod list_sync;
 mod log;
 mod proto;
 mod proxy_control;
