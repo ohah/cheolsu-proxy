@@ -788,7 +788,6 @@ async fn run(cli: Cli) -> i32 {
                 GenerateOpenApiParams {
                     host: args.host,
                     path_prefix: args.path_prefix,
-                    format: None,
                     title: args.title,
                 },
             ),

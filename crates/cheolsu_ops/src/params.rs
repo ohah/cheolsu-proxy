@@ -185,8 +185,6 @@ pub struct GenerateOpenApiParams {
     pub host: Option<String>,
     /// Filter by URL path prefix (optional)
     pub path_prefix: Option<String>,
-    /// Output format: "json" or "yaml" (default: "json")
-    pub format: Option<String>,
     /// API title (default: "Auto-generated API Spec")
     pub title: Option<String>,
 }
