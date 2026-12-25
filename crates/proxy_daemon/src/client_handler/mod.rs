@@ -21,6 +21,7 @@ use commands::CommandState;
 /// 두 구조체 모두 이 필드들을 동일하게 사용하므로 중복을 제거한다.
 #[derive(Clone)]
 pub(crate) struct SharedDaemonState {
+    pub(crate) daemon_id: Arc<str>,
     pub(crate) channels: DaemonChannels,
     pub(crate) breakpoint_manager: BreakpointManager,
     pub(crate) event_tx: broadcast::Sender<String>,
@@ -74,6 +75,7 @@ pub(crate) async fn handle_client(stream: UnixStream, ctx: ClientHandlerContext)
             running: true,
             port,
             protocol_version: PROTOCOL_VERSION,
+            daemon_id: Some(shared.daemon_id.to_string()),
         };
         let mut line = serde_json::to_string(&status_msg).unwrap_or_default();
         line.push('\n');

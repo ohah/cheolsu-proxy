@@ -43,6 +43,7 @@ mod tests {
             running: true,
             port: 8100,
             protocol_version: crate::protocol::PROTOCOL_VERSION,
+            daemon_id: None,
         };
         let json = serde_json::to_string(&msg).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
@@ -64,10 +65,12 @@ mod tests {
                 running,
                 port,
                 protocol_version,
+                daemon_id,
             } => {
                 assert!(running);
                 assert_eq!(port, 8100);
                 assert_eq!(protocol_version, 0); // default when not present
+                assert_eq!(daemon_id, None);
             }
             _ => panic!("Expected Status"),
         }
@@ -172,11 +175,13 @@ mod tests {
                 running: true,
                 port: 8100,
                 protocol_version: crate::protocol::PROTOCOL_VERSION,
+                daemon_id: None,
             },
             DaemonMessage::Status {
                 running: false,
                 port: 8100,
                 protocol_version: crate::protocol::PROTOCOL_VERSION,
+                daemon_id: None,
             },
         ];
 
@@ -556,6 +561,7 @@ mod tests {
         let collector = Arc::new(proxyapi_v2::metrics::MetricsCollector::new(metric_tx));
 
         let shared = SharedDaemonState {
+            daemon_id: "test-daemon".into(),
             channels: channels.clone(),
             breakpoint_manager: crate::breakpoint::BreakpointManager::new(event_tx.clone()),
             event_tx,
@@ -651,6 +657,18 @@ mod tests {
             m,
             DaemonMessage::ServerReplayUpdated { entries } if entries[0].id == "sr-app"
         )));
+    }
+
+    #[tokio::test]
+    async fn initial_sync_starts_with_daemon_id() {
+        let (mut client, _channels, _receivers) = connect_test_client();
+
+        let messages = read_until(&mut client, is_script_status).await;
+
+        assert!(matches!(
+            &messages[0],
+            DaemonMessage::Status { daemon_id: Some(id), .. } if id == "test-daemon"
+        ));
     }
 
     /// 앱이 저장된 규칙을 올리기 전에 빈 목록을 받으면 저장된 규칙을 지우게 된다.

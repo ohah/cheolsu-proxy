@@ -59,6 +59,7 @@ pub(super) async fn run_accept_loop(
                             event_rx: ctx.event_tx.subscribe(),
                             port,
                             shared: SharedDaemonState {
+                                daemon_id: ctx.daemon_id.clone(),
                                 channels: ctx.channels.clone(),
                                 breakpoint_manager: ctx.breakpoint_manager.clone(),
                                 event_tx: ctx.event_tx.clone(),

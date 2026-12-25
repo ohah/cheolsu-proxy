@@ -176,6 +176,8 @@ pub(crate) struct DaemonMetrics {
 
 /// 데몬에서 사용하는 채널 및 공유 상태를 묶는 컨텍스트
 pub(crate) struct DaemonContext {
+    /// 이 데몬 실행의 고유 ID
+    pub(crate) daemon_id: Arc<str>,
     pub(crate) event_tx: broadcast::Sender<String>,
     pub(crate) client_count: Arc<AtomicUsize>,
     pub(crate) shutdown_tx: tokio::sync::mpsc::Sender<()>,
@@ -423,6 +425,7 @@ async fn daemon_main(port: u16, host: String) -> i32 {
     let signal_handles = spawn_signal_handlers(shutdown_tx.clone());
 
     let ctx = DaemonContext {
+        daemon_id: uuid::Uuid::new_v4().to_string().into(),
         event_tx,
         client_count: Arc::new(AtomicUsize::new(0)),
         shutdown_tx,

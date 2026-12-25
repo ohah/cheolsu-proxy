@@ -32,6 +32,10 @@ pub enum DaemonMessage {
         port: u16,
         #[serde(default)]
         protocol_version: u32,
+        /// 데몬을 실행할 때마다 새로 만드는 ID. 규칙 목록은 데몬이 종료되면 사라지므로,
+        /// 클라이언트가 전에 접속했던 데몬인지 구별할 때 쓴다. 이 필드가 없던 버전이면 `None`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        daemon_id: Option<String>,
     },
     #[serde(rename = "intercept_rules_updated")]
     InterceptRulesUpdated { rules: Vec<InterceptRule> },

@@ -178,6 +178,7 @@ fn daemon_message_status_roundtrip() {
         running: true,
         port: 8100,
         protocol_version: proxy_daemon::PROTOCOL_VERSION,
+        daemon_id: None,
     };
     let json = serde_json::to_string(&msg).unwrap();
     assert!(json.contains("status"));
@@ -187,10 +188,12 @@ fn daemon_message_status_roundtrip() {
             running,
             port,
             protocol_version,
+            daemon_id,
         } => {
             assert!(running);
             assert_eq!(port, 8100);
             assert_eq!(protocol_version, proxy_daemon::PROTOCOL_VERSION);
+            assert_eq!(daemon_id, None);
         }
         _ => panic!("Expected Status"),
     }
@@ -322,6 +325,7 @@ fn newline_protocol_mixed_messages() {
             running: true,
             port: 8100,
             protocol_version: proxy_daemon::PROTOCOL_VERSION,
+            daemon_id: None,
         },
         DaemonMessage::ScriptResult {
             success: true,

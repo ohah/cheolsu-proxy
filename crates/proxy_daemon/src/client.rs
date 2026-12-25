@@ -239,12 +239,12 @@ where
 }
 
 /// UDS에 연결하고 Subscribe 명령을 보내는 내부 헬퍼.
-/// 성공 시 (reader, writer, port)를 반환합니다.
+/// 성공 시 (reader, writer, 데몬이 처음 보낸 메시지)를 반환합니다. 첫 메시지는 Status입니다.
 async fn establish_connection() -> Result<
     (
         BufReader<tokio::io::ReadHalf<UnixStream>>,
         tokio::io::WriteHalf<UnixStream>,
-        u16,
+        Option<DaemonMessage>,
     ),
     DaemonError,
 > {
@@ -262,10 +262,7 @@ async fn establish_connection() -> Result<
         .await
         .map_err(|e| DaemonError::Uds(format!("read status: {}", e)))?;
 
-    let port = match serde_json::from_str::<DaemonMessage>(first_line.trim()) {
-        Ok(DaemonMessage::Status { port, .. }) => port,
-        _ => 8100,
-    };
+    let first_message = serde_json::from_str::<DaemonMessage>(first_line.trim()).ok();
 
     // Subscribe 명령 전송
     let mut sub_line = serde_json::to_string(&ClientCommand::Subscribe).unwrap_or_default();
@@ -279,7 +276,7 @@ async fn establish_connection() -> Result<
         .await
         .map_err(|e| DaemonError::Uds(format!("flush subscribe: {}", e)))?;
 
-    Ok((reader, writer, port))
+    Ok((reader, writer, first_message))
 }
 
 /// Connect to an already-running daemon.
@@ -288,7 +285,11 @@ pub async fn connect_to_daemon<F>(on_message: F) -> Result<DaemonConnection, Dae
 where
     F: Fn(DaemonMessage) + Send + Sync + 'static,
 {
-    let (reader, writer, port) = establish_connection().await?;
+    let (reader, writer, first_message) = establish_connection().await?;
+    let port = match &first_message {
+        Some(DaemonMessage::Status { port, .. }) => *port,
+        _ => 8100,
+    };
 
     let is_connected = Arc::new(AtomicBool::new(true));
     let shared_writer: Arc<Mutex<Option<tokio::io::WriteHalf<UnixStream>>>> =
@@ -298,6 +299,9 @@ where
     let event_writer = shared_writer.clone();
 
     let event_task = tokio::spawn(async move {
+        if let Some(msg) = first_message {
+            on_message(msg);
+        }
         run_event_loop(reader, &on_message, &event_is_connected, &event_writer).await;
     });
 
@@ -374,7 +378,7 @@ async fn run_event_loop<F>(
             tokio::time::sleep(std::time::Duration::from_millis(backoff_ms)).await;
 
             match establish_connection().await {
-                Ok((new_reader, new_writer, _port)) => {
+                Ok((new_reader, new_writer, first_message)) => {
                     // 재연결 성공
                     reader = new_reader;
                     {
@@ -383,6 +387,9 @@ async fn run_event_loop<F>(
                     }
                     is_connected.store(true, Ordering::Release);
                     on_message(DaemonMessage::Reconnected);
+                    if let Some(msg) = first_message {
+                        on_message(msg);
+                    }
                     eprintln!("Daemon 재연결 성공");
                     break true;
                 }
