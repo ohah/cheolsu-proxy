@@ -62,10 +62,7 @@ cheolsu status
 
 ## Limits
 
-Each command opens a new connection, and the daemon does not resend earlier state for everything:
-
-- Commands that read captured traffic (`traffic`, `analyze`, `session save`, `export-har`, `replay sequence`, `server-replay add`) do not see traffic captured before the command ran. Use the Cheolsu Proxy MCP tools or the desktop app for those.
-- `breakpoint` and `server-replay` start from an empty list: `list` does not show existing entries, and `add` replaces them.
+Each command opens a new connection, and the daemon does not resend traffic captured earlier. Commands that read captured traffic (`traffic`, `analyze`, `session save`, `export-har`, `replay sequence`, `server-replay add`) do not see traffic captured before the command ran. Use the Cheolsu Proxy MCP tools or the desktop app for those.
 
 ## Error Handling
 

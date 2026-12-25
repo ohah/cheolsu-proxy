@@ -41,6 +41,10 @@ pub fn observe_reverse_proxy_id(id: &str) {
     observe_counter(&REVERSE_PROXY_COUNTER, id, "rp_");
 }
 
+pub fn observe_server_replay_id(id: &str) {
+    observe_counter(&SERVER_REPLAY_COUNTER, id, "sr_");
+}
+
 pub fn next_rule_id() -> String {
     format!("rule_{}", RULE_COUNTER.fetch_add(1, Ordering::Relaxed))
 }

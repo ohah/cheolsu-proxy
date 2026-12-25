@@ -6,14 +6,14 @@ use crate::server::CheolsuMcpServer;
 
 impl CheolsuMcpServer {
     #[tool(
-        description = "List breakpoint rules. Breakpoints pause matching requests/responses for manual inspection and editing. Rules that already existed when this server connected are not shown."
+        description = "List breakpoint rules. Breakpoints pause matching requests/responses for manual inspection and editing."
     )]
     pub(crate) async fn list_breakpoints(&self) -> Result<CallToolResult, McpError> {
         op_result_to_mcp(cheolsu_ops::breakpoints::list_breakpoints(&self.ops_ctx()))
     }
 
     #[tool(
-        description = "Add a breakpoint rule. A matching request or response is paused for manual editing and is forwarded unchanged after 60 seconds if nobody resolves it. Paused items appear in the desktop app and the TUI, not in this server. Adding a rule replaces any rules that list_breakpoints does not show."
+        description = "Add a breakpoint rule. A matching request or response is paused for manual editing and is forwarded unchanged after 60 seconds if nobody resolves it. Paused items appear in the desktop app and the TUI, not in this server."
     )]
     pub(crate) async fn add_breakpoint(
         &self,

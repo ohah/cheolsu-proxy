@@ -14,6 +14,7 @@ use tokio::sync::Mutex as TokioMutex;
 use crate::helpers::with_daemon_conn;
 use crate::id::{
     observe_breakpoint_id, observe_mapping_id, observe_reverse_proxy_id, observe_rule_id,
+    observe_server_replay_id,
 };
 
 pub const MAX_TRANSACTIONS: usize = 1000;
@@ -149,6 +150,16 @@ impl OpsStore {
             DaemonMessage::ReverseProxyRulesUpdated { rules } => {
                 rules.iter().for_each(|r| observe_reverse_proxy_id(&r.id));
                 *self.reverse_proxy_rules.lock() = rules;
+            }
+            DaemonMessage::ServerReplayUpdated { entries } => {
+                entries.iter().for_each(|e| observe_server_replay_id(&e.id));
+                *self.server_replay_entries.lock() = entries;
+            }
+            // 데몬은 이 두 목록이 비어 있으면 접속 시 보내지 않는다. 재시작된 데몬에 붙었을 때
+            // 이전 목록이 남지 않도록 비우고, 항목이 있으면 이어지는 초기 동기화로 채운다.
+            DaemonMessage::Reconnected => {
+                self.breakpoint_rules.lock().clear();
+                self.server_replay_entries.lock().clear();
             }
             DaemonMessage::SseEvent { data } => self.push_sse_event(data),
             DaemonMessage::SseConnection { data } => self.push_sse_connection(data),
@@ -422,10 +433,56 @@ mod tests {
         assert_eq!(rules[0].id, "app-uuid");
     }
 
+    fn make_server_replay_entry(id: &str) -> ServerReplayEntry {
+        ServerReplayEntry {
+            id: id.to_string(),
+            method: "GET".to_string(),
+            url: "https://api.test/users".to_string(),
+            status: 200,
+            headers: Default::default(),
+            body: None,
+        }
+    }
+
+    #[test]
+    fn daemon_sync_stores_server_replay_entries() {
+        let store = OpsStore::new();
+        store.handle_daemon_message(DaemonMessage::ServerReplayUpdated {
+            entries: vec![make_server_replay_entry("app-uuid")],
+        });
+
+        let entries = store.server_replay_entries.lock();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].id, "app-uuid");
+    }
+
+    #[test]
+    fn reconnect_drops_lists_the_daemon_omits_when_empty() {
+        let store = OpsStore::new();
+        store.breakpoint_rules.lock().push(BreakpointRule {
+            id: "stale".to_string(),
+            pattern: "*".to_string(),
+            break_on_request: true,
+            break_on_response: false,
+            enabled: true,
+        });
+        store.handle_daemon_message(DaemonMessage::ServerReplayUpdated {
+            entries: vec![make_server_replay_entry("stale")],
+        });
+
+        store.handle_daemon_message(DaemonMessage::Reconnected);
+
+        assert!(store.breakpoint_rules.lock().is_empty());
+        assert!(store.server_replay_entries.lock().is_empty());
+    }
+
     // ID 카운터는 테스트끼리 공유하는 전역 값이라, 정확한 값 대신 "기존 ID보다 큰지"를 확인한다.
     #[test]
     fn daemon_sync_prevents_id_reuse() {
-        use crate::id::{next_breakpoint_id, next_mapping_id, next_reverse_proxy_id, next_rule_id};
+        use crate::id::{
+            next_breakpoint_id, next_mapping_id, next_reverse_proxy_id, next_rule_id,
+            next_server_replay_id,
+        };
 
         let store = OpsStore::new();
         store.handle_daemon_message(DaemonMessage::InterceptRulesUpdated {
@@ -463,11 +520,15 @@ mod tests {
         store.handle_daemon_message(DaemonMessage::ReverseProxyRulesUpdated {
             rules: vec![make_reverse_proxy_rule("rp_1000")],
         });
+        store.handle_daemon_message(DaemonMessage::ServerReplayUpdated {
+            entries: vec![make_server_replay_entry("sr_1000")],
+        });
 
         assert!(id_number(&next_rule_id(), "rule_") > 1000);
         assert!(id_number(&next_breakpoint_id(), "bp_") > 1000);
         assert!(id_number(&next_mapping_id(), "hm_") > 1000);
         assert!(id_number(&next_reverse_proxy_id(), "rp_") > 1000);
+        assert!(id_number(&next_server_replay_id(), "sr_") > 1000);
     }
 
     #[test]
