@@ -2,8 +2,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use cheolsu_ops::context::{OpsContext, OpsStore};
-use proxy_daemon::{connect_to_daemon, is_daemon_running};
+use proxy_daemon::{connect_to_daemon, is_daemon_running, DaemonMessage};
 use tokio::sync::Mutex as TokioMutex;
+
+/// 데몬의 초기 동기화를 기다리는 최대 시간
+const INITIAL_SYNC_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 pub async fn connect() -> Result<OpsContext, String> {
     if is_daemon_running().is_none() {
@@ -12,28 +15,28 @@ pub async fn connect() -> Result<OpsContext, String> {
 
     let store = OpsStore::new();
     let store_clone = store.clone();
-    let received = Arc::new(AtomicBool::new(false));
-    let received_clone = received.clone();
+    let synced = Arc::new(AtomicBool::new(false));
+    let synced_clone = synced.clone();
 
     let conn = connect_to_daemon(move |msg| {
-        received_clone.store(true, Ordering::Relaxed);
+        // 데몬은 ScriptStatus를 초기 동기화의 마지막 메시지로 보낸다.
+        let is_last = matches!(msg, DaemonMessage::ScriptStatus { .. });
         store_clone.handle_daemon_message(msg);
+        if is_last {
+            synced_clone.store(true, Ordering::Release);
+        }
     })
     .await
     .map_err(|e| format!("데몬 연결 실패: {}", e))?;
 
-    // 초기 데이터 동기화 대기: 메시지가 오면 즉시 진행, 최대 500ms
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(500);
-    loop {
-        if received.load(Ordering::Relaxed) {
-            // 첫 메시지 수신 후 추가 50ms 대기 (연속 메시지 수신)
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-            break;
-        }
+    // 규칙 추가/삭제는 목록 전체를 보내 갱신한다. 동기화가 끝나기 전에 진행하면 아직 받지 못한
+    // 기존 항목을 덮어쓰므로, 끝까지 기다리고 끝나지 않으면 실패로 처리한다.
+    let deadline = tokio::time::Instant::now() + INITIAL_SYNC_TIMEOUT;
+    while !synced.load(Ordering::Acquire) {
         if tokio::time::Instant::now() >= deadline {
-            break;
+            return Err("데몬의 현재 상태를 받지 못했습니다. 잠시 후 다시 시도해주세요.".into());
         }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     }
 
     Ok(OpsContext {
