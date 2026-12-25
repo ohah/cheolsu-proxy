@@ -23,6 +23,6 @@ schemars = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 anyhow = "1"
-parking_lot = "0.12"
+parking_lot = "0.13"
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 http = "1"

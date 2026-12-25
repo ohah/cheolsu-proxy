@@ -69,20 +69,17 @@ impl ScriptEngine {
 
     /// 대기 중인 Promise 작업(마이크로태스크)을 큐가 빌 때까지 실행한다.
     fn run_pending_jobs(&mut self) -> Result<(), ScriptError> {
-        loop {
-            match self.runtime.execute_pending_job() {
-                Ok(true) => continue,
-                Ok(false) => return Ok(()),
-                Err(job_err) => {
-                    // 작업 중 예외는 강제 종료(인터럽트)나 메모리 초과 같은 치명적 상황이다.
-                    let message = job_err.0.with(|ctx| {
-                        let thrown = ctx.catch();
-                        value_to_string(thrown).unwrap_or_else(|_| "알 수 없는 예외".to_string())
-                    });
-                    return Err(ScriptError::Execution(message));
-                }
-            }
-        }
+        self.context.with(|ctx| {
+            ctx.drain_jobs().map_err(|job_err| {
+                // 작업 중 예외는 강제 종료(인터럽트)나 메모리 초과 같은 치명적 상황이다.
+                let message = job_err
+                    .into_value(&ctx)
+                    .ok()
+                    .and_then(|thrown| value_to_string(thrown).ok())
+                    .unwrap_or_else(|| "알 수 없는 예외".to_string());
+                ScriptError::Execution(message)
+            })
+        })
     }
 
     /// 강제 종료가 요청되었으면 오류를 반환한다.

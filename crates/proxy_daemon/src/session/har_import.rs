@@ -89,9 +89,7 @@ struct HarContentImport {
 /// HAR 엔트리를 RequestInfo로 변환
 fn convert_har_entry(entry: HarEntryImport) -> Result<RequestInfo, SessionError> {
     use bytes::Bytes;
-    use proxyapi_v2::hyper::http::{
-        header::HeaderName, HeaderMap, HeaderValue, Method, StatusCode, Uri,
-    };
+    use proxyapi_v2::hyper::http::{header::HeaderName, HeaderMap, Method, StatusCode, Uri};
 
     let timestamp = entry
         .started_date_time

@@ -1,6 +1,6 @@
 use proxy_v2_models::ProxiedRequest;
 use proxyapi_v2::{
-    hyper::http::{HeaderMap, HeaderName, HeaderValue, StatusCode},
+    hyper::http::{HeaderMap, HeaderName, StatusCode},
     hyper::Response,
     Body,
 };
