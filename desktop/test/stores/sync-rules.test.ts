@@ -4,6 +4,11 @@ import "../../test/mocks/tauri";
 import { invoke } from "@tauri-apps/api/core";
 
 import type { InterceptRule } from "../../src/entities/intercept-rule";
+import {
+  registerRuleStore,
+  syncAllRulesToProxy,
+  _resetForTest,
+} from "../../src/shared/stores/sync-rules";
 
 function createBlockRule(id: string): InterceptRule {
   return {
@@ -27,162 +32,45 @@ function createMapLocalRule(id: string): InterceptRule {
   };
 }
 
-import {
-  registerRuleStore,
-  updateDaemonRules,
-  syncAllRulesToProxy,
-  waitForDaemonRules,
-  _resetForTest,
-} from "../../src/shared/stores/sync-rules";
+function sentRuleIds(): string[] {
+  const { calls } = (invoke as ReturnType<typeof mock>).mock;
+  return calls[calls.length - 1][1].rules.map((r: InterceptRule) => r.id);
+}
 
-describe("sync-rules", () => {
+describe("syncAllRulesToProxy", () => {
   beforeEach(() => {
     _resetForTest();
     (invoke as ReturnType<typeof mock>).mockClear();
   });
 
-  describe("syncAllRulesToProxy", () => {
-    test("앱 store 규칙만 있을 때 정상 전송", async () => {
-      const appRules = [createBlockRule("app-1"), createBlockRule("app-2")];
-      registerRuleStore(() => ({ rules: appRules }));
+  test("여러 스토어의 규칙을 등록 순서대로 합쳐서 전송", async () => {
+    registerRuleStore(() => ({
+      rules: [createBlockRule("intercept-1"), createBlockRule("mcp_0")],
+    }));
+    registerRuleStore(() => ({ rules: [createMapLocalRule("map-1")] }));
 
-      await syncAllRulesToProxy();
+    await syncAllRulesToProxy();
 
-      expect(invoke).toHaveBeenCalledWith("update_intercept_rules_v2", {
-        rules: appRules,
-      });
-    });
-
-    test("외부 규칙(MCP)이 있을 때 앱 규칙과 병합하여 전송", async () => {
-      const appRule = createBlockRule("app-1");
-      const mcpRule = createBlockRule("mcp_0");
-
-      registerRuleStore(() => ({ rules: [appRule] }));
-      updateDaemonRules([appRule, mcpRule]);
-
-      await syncAllRulesToProxy();
-
-      const calledWith = (invoke as ReturnType<typeof mock>).mock.calls[0];
-      const sentRules = calledWith[1].rules as InterceptRule[];
-      expect(sentRules).toHaveLength(2);
-      expect(sentRules.some((r: InterceptRule) => r.id === "app-1")).toBe(true);
-      expect(sentRules.some((r: InterceptRule) => r.id === "mcp_0")).toBe(true);
-    });
-
-    test("앱 store에 없는 외부 규칙만 보존", async () => {
-      const appRule = createBlockRule("app-1");
-      const mcpRule1 = createBlockRule("mcp_0");
-      const mcpRule2 = createBlockRule("mcp_1");
-
-      registerRuleStore(() => ({ rules: [appRule] }));
-      // 데몬에는 앱 규칙 + MCP 규칙 2개
-      updateDaemonRules([appRule, mcpRule1, mcpRule2]);
-
-      await syncAllRulesToProxy();
-
-      const calledWith = (invoke as ReturnType<typeof mock>).mock.calls[0];
-      const sentRules = calledWith[1].rules as InterceptRule[];
-      expect(sentRules).toHaveLength(3);
-      // 앱 규칙이 먼저, 외부 규칙이 뒤에
-      expect(sentRules[0].id).toBe("app-1");
-      expect(sentRules[1].id).toBe("mcp_0");
-      expect(sentRules[2].id).toBe("mcp_1");
-    });
-
-    test("daemonRules가 비어있으면 앱 규칙만 전송", async () => {
-      const appRules = [createBlockRule("app-1")];
-      registerRuleStore(() => ({ rules: appRules }));
-
-      await syncAllRulesToProxy();
-
-      expect(invoke).toHaveBeenCalledWith("update_intercept_rules_v2", {
-        rules: appRules,
-      });
-    });
-
-    test("여러 store의 규칙을 합쳐서 전송", async () => {
-      const interceptRule = createBlockRule("intercept-1");
-      const mapRule = createMapLocalRule("map-1");
-      const mcpRule = createBlockRule("mcp_0");
-
-      registerRuleStore(() => ({ rules: [interceptRule] }));
-      registerRuleStore(() => ({ rules: [mapRule] }));
-      updateDaemonRules([interceptRule, mapRule, mcpRule]);
-
-      await syncAllRulesToProxy();
-
-      const calledWith = (invoke as ReturnType<typeof mock>).mock.calls[0];
-      const sentRules = calledWith[1].rules as InterceptRule[];
-      expect(sentRules).toHaveLength(3);
-      expect(sentRules.some((r: InterceptRule) => r.id === "intercept-1")).toBe(true);
-      expect(sentRules.some((r: InterceptRule) => r.id === "map-1")).toBe(true);
-      expect(sentRules.some((r: InterceptRule) => r.id === "mcp_0")).toBe(true);
-    });
-
-    test("앱에서 규칙 삭제 후에도 외부 규칙 보존", async () => {
-      const mcpRule = createBlockRule("mcp_0");
-
-      // 앱 규칙이 전부 삭제된 상태
-      registerRuleStore(() => ({ rules: [] }));
-      updateDaemonRules([mcpRule]);
-
-      await syncAllRulesToProxy();
-
-      const calledWith = (invoke as ReturnType<typeof mock>).mock.calls[0];
-      const sentRules = calledWith[1].rules as InterceptRule[];
-      expect(sentRules).toHaveLength(1);
-      expect(sentRules[0].id).toBe("mcp_0");
-    });
+    expect(invoke).toHaveBeenCalledWith("update_intercept_rules_v2", expect.anything());
+    expect(sentRuleIds()).toEqual(["intercept-1", "mcp_0", "map-1"]);
   });
 
-  describe("updateDaemonRules", () => {
-    test("데몬 규칙 업데이트", async () => {
-      const mcpRule = createBlockRule("mcp_0");
+  test("스토어에서 지운 규칙은 다시 보내지 않는다", async () => {
+    let rules = [createBlockRule("keep"), createBlockRule("deleted")];
+    registerRuleStore(() => ({ rules }));
+    await syncAllRulesToProxy();
 
-      registerRuleStore(() => ({ rules: [] }));
-      updateDaemonRules([mcpRule]);
-      await syncAllRulesToProxy();
+    rules = rules.filter((r) => r.id !== "deleted");
+    await syncAllRulesToProxy();
 
-      const calledWith = (invoke as ReturnType<typeof mock>).mock.calls[0];
-      const sentRules = calledWith[1].rules as InterceptRule[];
-      expect(sentRules).toHaveLength(1);
-      expect(sentRules[0].id).toBe("mcp_0");
-    });
-
-    test("데몬 규칙 업데이트 시 이전 규칙 대체", async () => {
-      registerRuleStore(() => ({ rules: [] }));
-
-      // 첫 번째 업데이트
-      updateDaemonRules([createBlockRule("mcp_0"), createBlockRule("mcp_1")]);
-      // 두 번째 업데이트 (mcp_1 제거됨)
-      updateDaemonRules([createBlockRule("mcp_0")]);
-
-      await syncAllRulesToProxy();
-
-      const calledWith = (invoke as ReturnType<typeof mock>).mock.calls[0];
-      const sentRules = calledWith[1].rules as InterceptRule[];
-      expect(sentRules).toHaveLength(1);
-      expect(sentRules[0].id).toBe("mcp_0");
-    });
+    expect(sentRuleIds()).toEqual(["keep"]);
   });
 
-  describe("waitForDaemonRules", () => {
-    test("updateDaemonRules 호출 후 즉시 resolve", async () => {
-      updateDaemonRules([]);
-      // 이미 resolve되었으므로 즉시 완료
-      await waitForDaemonRules();
-    });
+  test("규칙을 모두 지우면 빈 목록을 보낸다", async () => {
+    registerRuleStore(() => ({ rules: [] }));
 
-    test("타임아웃 내에 resolve", async () => {
-      // 100ms 후 updateDaemonRules 호출
-      setTimeout(() => updateDaemonRules([]), 100);
+    await syncAllRulesToProxy();
 
-      const start = Date.now();
-      await waitForDaemonRules();
-      const elapsed = Date.now() - start;
-
-      // 2초 타임아웃 전에 완료되어야 함
-      expect(elapsed).toBeLessThan(2000);
-    });
+    expect(sentRuleIds()).toEqual([]);
   });
 });

@@ -5,52 +5,21 @@ type StoreGetter = () => { rules: InterceptRule[] };
 
 const ruleGetters: StoreGetter[] = [];
 
-/** 데몬 broadcast로 받은 현재 규칙 (외부 규칙 보존용) */
-let daemonRules: InterceptRule[] = [];
-
-/** 첫 번째 데몬 규칙 수신을 기다리는 resolve 함수 */
-let daemonRulesResolve: (() => void) | null = null;
-let daemonRulesReady = new Promise<void>((resolve) => {
-  daemonRulesResolve = resolve;
-});
-
 export function registerRuleStore(getter: StoreGetter) {
   ruleGetters.push(getter);
-}
-
-/** 데몬에서 broadcast된 전체 규칙을 추적 */
-export function updateDaemonRules(rules: InterceptRule[]) {
-  daemonRules = rules;
-  if (daemonRulesResolve) {
-    daemonRulesResolve();
-    daemonRulesResolve = null;
-  }
-}
-
-/** 첫 번째 데몬 규칙 broadcast 수신까지 대기 (최대 2초 타임아웃) */
-export function waitForDaemonRules(): Promise<void> {
-  return new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, 2000);
-    daemonRulesReady.then(() => {
-      clearTimeout(timer);
-      resolve();
-    });
-  });
 }
 
 /** 테스트용: 모듈 상태 초기화 */
 export function _resetForTest() {
   ruleGetters.length = 0;
-  daemonRules = [];
-  daemonRulesReady = new Promise<void>((resolve) => {
-    daemonRulesResolve = resolve;
-  });
 }
 
+/**
+ * 인터셉트 규칙과 맵 규칙을 합쳐 데몬에 보낸다. 데몬에서는 한 목록이고, 항상 전체를 보내 갱신한다.
+ *
+ * 외부(MCP/CLI/TUI)에서 추가한 규칙도 변경 이벤트를 받을 때 스토어에 들어오므로 함께 전송된다.
+ * 스토어에 없는 규칙은 앱에서 지운 규칙이니 되살리지 않는다.
+ */
 export async function syncAllRulesToProxy() {
-  const appRules = ruleGetters.flatMap((getter) => getter().rules);
-  const appRuleIds = new Set(appRules.map((r) => r.id));
-  // 앱 store에 없는 외부 규칙(MCP/TUI 등) 보존
-  const externalRules = daemonRules.filter((r) => !appRuleIds.has(r.id));
-  await updateInterceptRules([...appRules, ...externalRules]);
+  await updateInterceptRules(ruleGetters.flatMap((getter) => getter().rules));
 }

@@ -10,7 +10,6 @@ import {
 import { useSslProxyingStore } from "@/shared/stores/ssl-proxying-store";
 import { useContractStore } from "@/shared/stores/contract-store";
 import { listen } from "@tauri-apps/api/event";
-import { updateDaemonRules } from "@/shared/stores/sync-rules";
 import type { InterceptRule } from "@/entities/intercept-rule";
 import type { BreakpointRule, PendingBreakpoint } from "@/entities/breakpoint";
 import type {
@@ -44,7 +43,6 @@ export function useDaemonSyncListeners() {
   useEffect(() => {
     const unlisten = listen<InterceptRule[]>("intercept_rules_updated", (event) => {
       const rules = event.payload;
-      updateDaemonRules(rules);
       const mapRules = rules.filter(
         (r) => r.action.type === "map_local" || r.action.type === "map_remote",
       );
