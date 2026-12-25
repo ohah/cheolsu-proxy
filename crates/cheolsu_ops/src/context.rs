@@ -136,6 +136,9 @@ impl OpsStore {
             DaemonMessage::HostMappingsUpdated { mappings } => {
                 *self.host_mappings.lock() = mappings;
             }
+            DaemonMessage::ReverseProxyRulesUpdated { rules } => {
+                *self.reverse_proxy_rules.lock() = rules;
+            }
             DaemonMessage::SseEvent { data } => self.push_sse_event(data),
             DaemonMessage::SseConnection { data } => self.push_sse_connection(data),
             _ => {}
@@ -376,6 +379,31 @@ mod tests {
             enabled: true,
         });
         assert_eq!(store.host_mappings.lock().len(), 1);
+    }
+
+    fn make_reverse_proxy_rule(id: &str) -> ReverseProxyRule {
+        ReverseProxyRule {
+            id: id.to_string(),
+            match_host: "app.local".to_string(),
+            backend_scheme: "http".to_string(),
+            backend_host: "127.0.0.1".to_string(),
+            backend_port: 9000,
+            rewrite_host: true,
+            enabled: true,
+        }
+    }
+
+    #[test]
+    fn daemon_sync_stores_reverse_proxy_rules() {
+        // 동기화하지 않으면 다음 add가 데몬의 기존 규칙을 덮어써 유실시킨다.
+        let store = OpsStore::new();
+        store.handle_daemon_message(DaemonMessage::ReverseProxyRulesUpdated {
+            rules: vec![make_reverse_proxy_rule("app-uuid")],
+        });
+
+        let rules = store.reverse_proxy_rules.lock();
+        assert_eq!(rules.len(), 1);
+        assert_eq!(rules[0].id, "app-uuid");
     }
 
     #[test]
