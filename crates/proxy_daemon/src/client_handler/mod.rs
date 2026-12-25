@@ -129,6 +129,33 @@ pub(crate) async fn handle_client(stream: UnixStream, ctx: ClientHandlerContext)
         let _ = w.write_all(cert_line.as_bytes()).await;
         let _ = w.flush().await;
 
+        // 클라이언트는 목록 전체를 보내 갱신하므로, 기존 항목을 모르면 추가할 때 덮어쓴다.
+        // 다만 빈 목록은 보내지 않는다. 데스크톱 앱이 저장해 둔 규칙을 데몬에 올리기 전에
+        // 빈 목록을 받으면 저장된 규칙을 지우게 된다.
+        let current_breakpoints = shared.channels.breakpoint_tx.borrow().clone();
+        if !current_breakpoints.is_empty() {
+            let breakpoints_msg = DaemonMessage::BreakpointRulesUpdated {
+                rules: current_breakpoints,
+            };
+            let mut breakpoints_line = serde_json::to_string(&breakpoints_msg).unwrap_or_default();
+            breakpoints_line.push('\n');
+            let _ = w.write_all(breakpoints_line.as_bytes()).await;
+            let _ = w.flush().await;
+        }
+
+        let current_replay = shared.channels.server_replay_tx.borrow().clone();
+        if !current_replay.is_empty() {
+            let replay_msg = DaemonMessage::ServerReplayUpdated {
+                entries: current_replay,
+            };
+            let mut replay_line = serde_json::to_string(&replay_msg).unwrap_or_default();
+            replay_line.push('\n');
+            let _ = w.write_all(replay_line.as_bytes()).await;
+            let _ = w.flush().await;
+        }
+
+        // ScriptStatus는 항상 초기 동기화의 마지막 메시지로 보낸다.
+        // CLI가 이 메시지로 동기화 완료를 판단한다.
         let script_active = shared.script_handle.is_active();
         let script_path = shared.script_handle.loaded_path();
         let script_msg = DaemonMessage::ScriptStatus {

@@ -197,9 +197,10 @@ pub(super) async fn handle_command(cmd: ClientCommand, ctx: &CommandState) -> bo
         }
         ClientCommand::UpdateServerReplay { entries } => {
             info!("Server replay entries updated: {} entries", entries.len());
-            if let Err(e) = s.channels.server_replay_tx.send(entries) {
+            if let Err(e) = s.channels.server_replay_tx.send(entries.clone()) {
                 warn!("서버 리플레이 watch 채널 전송 실패: {}", e);
             }
+            s.broadcast_event(&DaemonMessage::ServerReplayUpdated { entries });
         }
         ClientCommand::LoadScript { path, code } => {
             let result: Result<(), String> = if let Some(file_path) = &path {

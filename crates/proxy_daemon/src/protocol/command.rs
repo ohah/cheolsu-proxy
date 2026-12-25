@@ -81,6 +81,9 @@ pub enum DaemonMessage {
     /// Breakpoint rules updated
     #[serde(rename = "breakpoint_rules_updated")]
     BreakpointRulesUpdated { rules: Vec<BreakpointRule> },
+    /// 서버 리플레이 엔트리 업데이트됨
+    #[serde(rename = "server_replay_updated")]
+    ServerReplayUpdated { entries: Vec<ServerReplayEntry> },
     #[serde(rename = "session_saved")]
     SessionSaved {
         path: String,

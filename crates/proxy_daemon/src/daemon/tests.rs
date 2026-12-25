@@ -539,4 +539,156 @@ mod tests {
             _ => panic!("Expected ModifyRequest"),
         }
     }
+
+    // --- 초기 동기화 ---
+
+    use crate::client_handler::{handle_client, ClientHandlerContext, SharedDaemonState};
+    use crate::daemon::{DaemonChannels, DaemonMetrics, WatchReceivers};
+    use crate::protocol::{BreakpointRule, ServerReplayEntry};
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::net::UnixStream;
+
+    /// 테스트용 클라이언트 연결을 만든다. watch 채널이 닫히지 않도록 수신자도 함께 돌려준다.
+    fn connect_test_client() -> (BufReader<UnixStream>, DaemonChannels, WatchReceivers) {
+        let (event_tx, event_rx) = tokio::sync::broadcast::channel(16);
+        let (channels, receivers) = DaemonChannels::new();
+        let (metric_tx, _metric_rx) = proxyapi_v2::metrics::metric_event_channel(16);
+        let collector = Arc::new(proxyapi_v2::metrics::MetricsCollector::new(metric_tx));
+
+        let shared = SharedDaemonState {
+            channels: channels.clone(),
+            breakpoint_manager: crate::breakpoint::BreakpointManager::new(event_tx.clone()),
+            event_tx,
+            ws_registry: proxyapi_v2::websocket_registry::WebSocketRegistry::new(),
+            script_handle: scripting::ScriptHandle::new(),
+            quick_settings: Default::default(),
+            proxy_auth: Default::default(),
+            metrics: DaemonMetrics {
+                started_at: std::time::Instant::now(),
+                total_transactions: Default::default(),
+                metrics_aggregator: Arc::new(crate::metrics_aggregator::MetricsAggregator::new(
+                    collector,
+                )),
+            },
+            client_count: Default::default(),
+            tls_passthrough: proxyapi_v2::tls_passthrough::TlsPassthrough::new(None),
+            connection_strategy: Default::default(),
+            contract_validator: crate::contract_validator::ContractValidator::new(),
+            tls_strategy_cache: None,
+            tls_config: None,
+        };
+
+        let (client, server) = UnixStream::pair().unwrap();
+        tokio::spawn(handle_client(
+            server,
+            ClientHandlerContext {
+                event_rx,
+                port: 0,
+                shared,
+            },
+        ));
+        (BufReader::new(client), channels, receivers)
+    }
+
+    /// `until`을 만족하는 메시지가 올 때까지 읽어, 그 메시지를 포함해 돌려준다.
+    async fn read_until(
+        client: &mut BufReader<UnixStream>,
+        until: impl Fn(&DaemonMessage) -> bool,
+    ) -> Vec<DaemonMessage> {
+        let read = async {
+            let mut messages = Vec::new();
+            loop {
+                let mut line = String::new();
+                assert_ne!(client.read_line(&mut line).await.unwrap(), 0, "연결 종료");
+                messages.push(serde_json::from_str(&line).unwrap());
+                if until(messages.last().unwrap()) {
+                    return messages;
+                }
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(5), read)
+            .await
+            .expect("메시지 수신 타임아웃")
+    }
+
+    fn is_script_status(msg: &DaemonMessage) -> bool {
+        matches!(msg, DaemonMessage::ScriptStatus { .. })
+    }
+
+    fn make_replay_entry(id: &str) -> ServerReplayEntry {
+        ServerReplayEntry {
+            id: id.to_string(),
+            method: "GET".to_string(),
+            url: "https://api.test/users".to_string(),
+            status: 200,
+            headers: Default::default(),
+            body: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn initial_sync_sends_existing_breakpoints_and_server_replay() {
+        let (mut client, channels, _receivers) = connect_test_client();
+        // current_thread 런타임이라 첫 await 전까지 handle_client는 실행되지 않는다.
+        channels.breakpoint_tx.send_replace(vec![BreakpointRule {
+            id: "bp-app".to_string(),
+            pattern: "*".to_string(),
+            break_on_request: true,
+            break_on_response: false,
+            enabled: true,
+        }]);
+        channels
+            .server_replay_tx
+            .send_replace(vec![make_replay_entry("sr-app")]);
+
+        let messages = read_until(&mut client, is_script_status).await;
+
+        assert!(messages.iter().any(|m| matches!(
+            m,
+            DaemonMessage::BreakpointRulesUpdated { rules } if rules[0].id == "bp-app"
+        )));
+        assert!(messages.iter().any(|m| matches!(
+            m,
+            DaemonMessage::ServerReplayUpdated { entries } if entries[0].id == "sr-app"
+        )));
+    }
+
+    /// 앱이 저장된 규칙을 올리기 전에 빈 목록을 받으면 저장된 규칙을 지우게 된다.
+    #[tokio::test]
+    async fn initial_sync_omits_empty_breakpoints_and_server_replay() {
+        let (mut client, _channels, _receivers) = connect_test_client();
+
+        let messages = read_until(&mut client, is_script_status).await;
+
+        assert!(!messages.iter().any(|m| matches!(
+            m,
+            DaemonMessage::BreakpointRulesUpdated { .. }
+                | DaemonMessage::ServerReplayUpdated { .. }
+        )));
+    }
+
+    #[tokio::test]
+    async fn server_replay_update_is_broadcast_to_subscribers() {
+        let (mut client, _channels, _receivers) = connect_test_client();
+        read_until(&mut client, is_script_status).await;
+
+        for cmd in [
+            ClientCommand::Subscribe,
+            ClientCommand::UpdateServerReplay {
+                entries: vec![make_replay_entry("sr_0")],
+            },
+        ] {
+            let line = serde_json::to_string(&cmd).unwrap() + "\n";
+            client.write_all(line.as_bytes()).await.unwrap();
+        }
+
+        let messages = read_until(&mut client, |m| {
+            matches!(m, DaemonMessage::ServerReplayUpdated { .. })
+        })
+        .await;
+        assert!(matches!(
+            messages.last(),
+            Some(DaemonMessage::ServerReplayUpdated { entries }) if entries[0].id == "sr_0"
+        ));
+    }
 }
